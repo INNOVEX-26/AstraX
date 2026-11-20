@@ -14,6 +14,7 @@ from .integration import export_batch, send_batch, retry_pending
 from .review import review_report, create_review_overlay
 from .scene_validation import validate_scene, save_scene_validation_report
 from .catalogue import search_scenes, interactive_download
+from .roi import inspect_sentinel_scene, plan_roi, run_roi_preprocessing, write_scene_footprint_report
 
 
 def _write_json(data: dict, path: Path | None) -> None:
@@ -59,6 +60,29 @@ def build_parser() -> argparse.ArgumentParser:
     process.add_argument("--resolution-m", type=float, default=20.0)
     process.add_argument("--target-crs", default="EPSG:32644", help="Default EPSG:32644 is UTM 44N for the Chennai area")
     process.add_argument("--timeout-seconds", type=int, default=7200)
+    process.add_argument("--snap-config", type=Path, help="TOML resource settings; defaults to [tool.astrax.snap] in pyproject.toml")
+    process.add_argument("--parallelism", type=int, help="Override SNAP GPT parallelism for this run")
+    process.add_argument("--tile-cache", help="Override SNAP GPT tile cache size, for example 256M")
+    process.add_argument("--clear-cache", action=argparse.BooleanOptionalAction, default=None,
+                         help="Clear SNAP's tile cache after each output row")
+
+    footprint = subparsers.add_parser("scene-footprint", help="Inspect a Sentinel-1 SAFE ZIP and write a footprint/ROI-fit report")
+    footprint.add_argument("--input", type=Path, required=True)
+    footprint.add_argument("--output-dir", type=Path, default=Path("reports/scene_footprint"))
+
+    roi_process = subparsers.add_parser("roi-process", help="Preprocess one fully-contained 50 km × 50 km Sentinel-1 ROI at 10 m")
+    roi_process.add_argument("--input", type=Path, required=True)
+    roi_choice = roi_process.add_mutually_exclusive_group(required=True)
+    roi_choice.add_argument("--center", nargs=2, type=float, metavar=("LON", "LAT"), help="ROI centre in WGS84 longitude and latitude")
+    roi_choice.add_argument("--geojson", type=Path, help="WGS84 GeoJSON Polygon file, exactly 50 km × 50 km in local UTM")
+    roi_choice.add_argument("--roi-config", type=Path, help="JSON file with center_lon_lat or geojson_path")
+    roi_process.add_argument("--output-dir", type=Path, help="New, separate ROI output directory")
+    roi_process.add_argument("--gpt", type=Path, help="Full path to SNAP gpt.exe; optional if gpt is on PATH")
+    roi_process.add_argument("--timeout-seconds", type=int, default=7200)
+    roi_process.add_argument("--snap-config", type=Path, help="TOML resource settings; defaults to [tool.astrax.snap] in pyproject.toml")
+    roi_process.add_argument("--parallelism", type=int, help="Override SNAP GPT parallelism for this run")
+    roi_process.add_argument("--tile-cache", help="Override SNAP GPT tile cache size, for example 256M")
+    roi_process.add_argument("--clear-cache", action=argparse.BooleanOptionalAction, default=None)
 
     detect = subparsers.add_parser("detect", help="Run ship detection on a processed raster")
     detect.add_argument("--input", type=Path, required=True)
@@ -109,6 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
     scene_check.add_argument("--value-scale", choices=["auto", "linear", "db"], default="auto")
     scene_check.add_argument("--snap-graph", type=Path, help="Optional SNAP graph XML used for this output")
     scene_check.add_argument("--snap-log", type=Path, help="Optional SNAP GPT execution log")
+    scene_check.add_argument("--snap-receipt", type=Path, help="Optional AstraX SNAP completion receipt; auto-detected beside input when omitted")
     scene_check.add_argument("--max-nodata-percent", type=float, default=95.0)
 
 
@@ -159,6 +184,41 @@ def main(argv: list[str] | None = None) -> int:
             _write_json(result, None)
             return 0
 
+        if args.command == "scene-footprint":
+            scene = inspect_sentinel_scene(args.input)
+            files = write_scene_footprint_report(scene, args.output_dir)
+            _write_json({"status": "completed", "scene": scene.product_name,
+                         "bounds_wgs84": dict(zip(("west", "south", "east", "north"), scene.bounds)),
+                         "polarizations": list(scene.polarizations), "report_files": files}, None)
+            return 0
+
+        if args.command == "roi-process":
+            center, geojson = args.center, args.geojson
+            if args.roi_config:
+                try:
+                    config = json.loads(args.roi_config.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ValueError(f"Unable to read ROI configuration: {exc}") from exc
+                if not isinstance(config, dict):
+                    raise ValueError("ROI configuration must be a JSON object")
+                configured_methods = sum(key in config for key in ("center_lon_lat", "geojson_path", "geojson"))
+                if configured_methods != 1:
+                    raise ValueError("ROI config must contain exactly one of center_lon_lat, geojson_path, or geojson")
+                if "center_lon_lat" in config:
+                    center = config["center_lon_lat"]
+                elif "geojson_path" in config:
+                    geojson = (args.roi_config.parent / config["geojson_path"]).resolve()
+                elif "geojson" in config:
+                    geojson = config["geojson"]
+            output_dir = args.output_dir or Path("outputs/roi_products") / f"{args.input.stem}_ROI_50km"
+            result = run_roi_preprocessing(
+                args.input, output_dir, center=center, geojson=geojson, gpt_path=args.gpt,
+                timeout_seconds=args.timeout_seconds, resource_config_path=args.snap_config,
+                parallelism=args.parallelism, tile_cache=args.tile_cache, clear_cache=args.clear_cache,
+            )
+            _write_json({"status": "completed", **result}, None)
+            return 0
+
         if args.command == "detect":
             cfg = CFARConfig(
                 guard_radius=args.guard_radius, training_radius=args.training_radius,
@@ -207,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
                 value_scale=args.value_scale,
                 snap_graph_path=args.snap_graph,
                 snap_log_path=args.snap_log,
+                snap_receipt_path=args.snap_receipt,
                 max_nodata_percent=args.max_nodata_percent,
             )
             save_scene_validation_report(report, args.report)
@@ -241,11 +302,15 @@ def main(argv: list[str] | None = None) -> int:
                 args.input, args.output, gpt_path=args.gpt, polarizations=polarizations,
                 resolution_m=args.resolution_m, target_crs=args.target_crs,
                 timeout_seconds=args.timeout_seconds,
+                resource_config_path=args.snap_config,
+                parallelism=args.parallelism, tile_cache=args.tile_cache, clear_cache=args.clear_cache,
             )
             _write_json({
                 "status": "completed", "input_path": result.input_path,
                 "output_path": result.output_path, "graph_path": result.graph_path,
-                "return_code": result.return_code, "log_path": result.log_path,
+                "return_code": result.return_code, "completion_state": result.completion_state,
+                "duration_seconds": result.duration_seconds, "resource_config": result.resource_config,
+                "log_path": result.log_path, "receipt_path": result.receipt_path,
             }, None)
             return 0
     except (FileNotFoundError, NotADirectoryError, ValueError, RuntimeError, TimeoutError, OSError) as exc:

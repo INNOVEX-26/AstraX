@@ -21,6 +21,7 @@ TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/
 CLIENT_ID = "cdse-public"
 DEFAULT_PRODUCT_TYPE = "IW_GRDH_1S"
 DEFAULT_USER_AGENT = "AstraX-Person1/0.6 (Sentinel-1 scene acquisition)"
+MAX_CATALOGUE_PAGES = 100
 
 
 class _SafeCDSERedirectHandler(HTTPRedirectHandler):
@@ -196,7 +197,19 @@ def search_scenes(
     next_url = f"{CATALOGUE_PRODUCTS_URL}?{urlencode(params)}"
     products: list[dict[str, Any]] = []
     pages = 0
+    seen_urls: set[str] = set()
     while next_url and len(products) < limit:
+        parsed_url = urlparse(next_url)
+        expected = urlparse(CATALOGUE_PRODUCTS_URL)
+        if parsed_url.scheme != expected.scheme or parsed_url.hostname != expected.hostname or parsed_url.port not in (None, 443):
+            raise RuntimeError("Copernicus catalogue nextLink used an unexpected scheme or host")
+        if parsed_url.username or parsed_url.password or parsed_url.path.rstrip('/') != expected.path:
+            raise RuntimeError("Copernicus catalogue nextLink was not a valid products URL")
+        if next_url in seen_urls:
+            raise RuntimeError("Copernicus catalogue pagination repeated a nextLink")
+        if pages >= MAX_CATALOGUE_PAGES:
+            raise RuntimeError(f"Copernicus catalogue exceeded the {MAX_CATALOGUE_PAGES}-page safety limit")
+        seen_urls.add(next_url)
         payload = _request_json(next_url, timeout=timeout, opener=opener)
         pages += 1
         values = payload.get("value", [])

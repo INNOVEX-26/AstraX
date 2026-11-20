@@ -1,21 +1,43 @@
 from __future__ import annotations
 import rasterio
 import json, os, urllib.request, urllib.error
+import logging
+import math
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def _utc_now():
     return datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
 
 
-def _quality(crs, lat, lon):
+def _quality(crs, lat, lon, geometry=None, transformation_failed=False):
+    if transformation_failed:
+        return 'POOR'
     if crs is None or lat is None or lon is None:
         return 'UNKNOWN'
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    try:
+        from pyproj import CRS
+        CRS.from_user_input(crs)
+        lat, lon = float(lat), float(lon)
+    except Exception:
         return 'POOR'
-    return 'GOOD'
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return 'POOR'
+    if geometry is not None:
+        try:
+            coords = geometry['coordinates'][0]
+            points = [(float(point[0]), float(point[1])) for point in coords]
+            if (geometry.get('type') != 'Polygon' or len(points) < 4 or points[0] != points[-1]
+                    or any(not math.isfinite(x) or not math.isfinite(y) or not (-180 <= x <= 180 and -90 <= y <= 90) for x, y in points)):
+                return 'POOR'
+        except Exception:
+            return 'POOR'
+    # Coordinate plausibility establishes validity, not positional accuracy.
+    return 'UNKNOWN'
 
 
 def _raster_scene_metadata(source_path: str):
@@ -37,7 +59,11 @@ def _raster_scene_metadata(source_path: str):
             time_value = next((tags[k] for k in ('acquisition_time_utc','starttime','start_time','datetime','date_time') if k in tags), None)
             return {'crs': crs.to_string() if crs else None, 'footprint_bbox': footprint,
                     'acquisition_time_utc': time_value}
-    except Exception:
+    except Exception as exc:
+        # Preserve metadata fallback while reporting only the failure class; backend
+        # and file errors can contain URLs or other sensitive configuration.
+        logger.warning("Could not read raster scene metadata for %s (%s); using fallback metadata",
+                       path.name, type(exc).__name__)
         return {}
 
 def _bbox(scene_detections):
@@ -72,7 +98,7 @@ def export_batch(detection_report: dict, output_path: str | Path, scene_metadata
         conf = float(d.get('confidence', 0.0))
         pixels = d.get('bbox_px')
         details = d.get('detector_details') or {}
-        dets.append({
+        exported = {
             'detection_id': d.get('detection_id') or f'DET-{i:06d}',
             'latitude': lat, 'longitude': lon,
             'confidence': max(0.0, min(1.0, conf)),
@@ -80,10 +106,17 @@ def export_batch(detection_report: dict, output_path: str | Path, scene_metadata
             'estimated_length_m': None,
             'cfar_confirmed': bool(str(d.get('detector', '')).upper().startswith('CFAR')),
             'repeat_count': 1,
-            'geolocation_quality': _quality(d.get('crs'), lat, lon),
+            'geolocation_quality': _quality(
+                d.get('crs'), lat, lon, d.get('footprint_geojson'),
+                bool(d.get('geolocation_transform_error')),
+            ),
             # Local crop paths are not server evidence IDs; keep nullable until upload is implemented.
             'evidence_id': None,
-        })
+        }
+        footprint = d.get('footprint_geojson')
+        if footprint is not None:
+            exported['footprint_geojson'] = footprint
+        dets.append(exported)
     detector_name = detection_report.get('detector', 'UNKNOWN').upper()
     batch = {
         'schema_version': '1.0',
@@ -111,11 +144,29 @@ def send_batch(batch_path: str | Path, backend_url: str | None = None, timeout: 
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read().decode('utf-8', errors='replace')
             return {'status': 'sent', 'http_status': response.status, 'response': body}
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        try:
+            detail = exc.read(512).decode('utf-8', errors='replace').replace('\n', ' ').strip()
+        except OSError:
+            detail = ''
+        # Avoid echoing endpoint URLs or request headers, which may contain credentials.
+        error = f'HTTP {status}' + (f': {detail}' if detail else '')
+        pending = Path(pending_dir); pending.mkdir(parents=True, exist_ok=True)
+        saved = pending / path.name
+        saved.write_bytes(payload)
+        retryable = status in (408, 429) or 500 <= status <= 599
+        logger.warning('Batch submission received HTTP %s; retained at %s (retryable=%s)', status, saved, retryable)
+        return {'status': 'queued_local' if retryable else 'failed_http', 'http_status': status,
+                'pending_file': str(saved.resolve()), 'error': error, 'retryable': retryable}
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         pending = Path(pending_dir); pending.mkdir(parents=True, exist_ok=True)
         saved = pending / path.name
         saved.write_bytes(payload)
-        return {'status': 'queued_local', 'pending_file': str(saved.resolve()), 'error': str(exc)}
+        reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        error = type(reason).__name__
+        logger.warning('Batch submission transport failure (%s); retained at %s', error, saved)
+        return {'status': 'queued_local', 'pending_file': str(saved.resolve()), 'error': error, 'retryable': True}
 
 
 def retry_pending(backend_url: str | None = None, pending_dir: str | Path = 'outputs/pending_batches', timeout: float = 8.0) -> dict:
