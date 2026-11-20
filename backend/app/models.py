@@ -58,5 +58,6 @@ class Detection(Base):
     risk_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Step 5
     risk_reasons: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # Step 5
     review_label: Mapped[Optional[str]] = mapped_column(String, nullable=True)  # Step 5
+    risk_breakdown: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # factor-by-factor points
 
     batch: Mapped["Batch"] = relationship(back_populates="detections")

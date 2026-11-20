@@ -23,3 +23,4 @@ AIS_COVERAGE_PATH = _path_from_env("AIS_COVERAGE_PATH", "data/sample_ais_coverag
 # Demo assumptions for AIS matching (documented in the README)
 MATCH_RADIUS_KM = float(os.getenv("MATCH_RADIUS_KM", "5"))
 MATCH_TIME_WINDOW_MIN = float(os.getenv("MATCH_TIME_WINDOW_MIN", "30"))
+REVIEW_THRESHOLD = int(os.getenv("REVIEW_THRESHOLD", "50"))  # demo assumption

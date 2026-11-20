@@ -122,6 +122,7 @@ class DetectionOut(BaseModel):
     risk_score: Optional[int] = None
     risk_reasons: list[str] = []
     review_label: Optional[str] = None
+    risk_breakdown: Optional[dict] = None
 
 
 class BulkResponse(BaseModel):

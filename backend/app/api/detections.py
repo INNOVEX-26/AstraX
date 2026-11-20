@@ -14,6 +14,8 @@ from app.schemas import BulkResponse, DetectionBatch, DetectionOut
 from app.services.ais_matcher import match_detection
 from app.services.ais_store import AisStore, get_ais_store
 
+from app.services.risk_scoring import score_detection
+
 router = APIRouter(prefix="/api/v1", tags=["detections"])
 
 
@@ -57,6 +59,7 @@ def _to_out(batch: Batch, d: Detection) -> DetectionOut:
         risk_score=d.risk_score,
         risk_reasons=d.risk_reasons or [],
         review_label=d.review_label,
+        risk_breakdown=d.risk_breakdown,
     )
 
 
@@ -114,6 +117,14 @@ def ingest_bulk(
     for d in payload.detections:
         # The detection time is the scene acquisition time.
         m = match_detection(d.latitude, d.longitude, scene.acquisition_time_utc, ais_store)
+        s = score_detection(
+            ais_status=m.status,
+            confidence=d.confidence,
+            cfar_confirmed=d.cfar_confirmed,
+            repeat_count=d.repeat_count,
+            geolocation_quality=d.geolocation_quality,
+            nearest_ais_distance_km=m.nearest_ais_distance_km,
+        )
         batch.detections.append(
             Detection(
                 detection_id=d.detection_id,
@@ -131,6 +142,10 @@ def ingest_bulk(
                 ais_data_provenance=m.ais_data_provenance,
                 nearest_ais_distance_km=m.nearest_ais_distance_km,
                 nearest_ais_timestamp_utc=_naive_utc(m.nearest_ais_timestamp_utc),
+                risk_score=s.score,
+                risk_reasons=s.reasons,
+                review_label=s.review_label,
+                risk_breakdown=s.breakdown,
             )
         )
     db.add(batch)
