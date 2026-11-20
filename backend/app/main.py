@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+from app.api.ais import router as ais_router
+from app.services.ais_store import init_ais_store
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +14,7 @@ from app.errors import register_error_handlers
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # creates the SQLite tables on startup if missing
+    init_ais_store()
     yield
 
 
@@ -31,6 +34,7 @@ app.add_middleware(
 
 register_error_handlers(app)
 app.include_router(detections_router)
+app.include_router(ais_router)
 
 
 @app.get("/api/v1/health")

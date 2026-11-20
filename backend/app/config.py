@@ -1,4 +1,11 @@
 import os
+from pathlib import Path
+BASE_DIR = Path(__file__).resolve().parent.parent  # the backend/ folder
+
+
+def _path_from_env(name: str, default: str) -> Path:
+    p = Path(os.getenv(name, default))
+    return p if p.is_absolute() else BASE_DIR / p
 
 API_VERSION = "v1"
 SERVICE_NAME = "maritime-backend"
@@ -10,3 +17,5 @@ CORS_ORIGINS = list(dict.fromkeys(_default_origins + ([_extra] if _extra else []
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./maritime.db")
 MAX_DETECTIONS_PER_BATCH = int(os.getenv("MAX_DETECTIONS_PER_BATCH", "5000"))
+AIS_CSV_PATH = _path_from_env("AIS_CSV_PATH", "data/sample_ais.csv")
+AIS_COVERAGE_PATH = _path_from_env("AIS_COVERAGE_PATH", "data/sample_ais_coverage.json")
