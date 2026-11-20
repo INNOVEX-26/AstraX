@@ -1,0 +1,152 @@
+{
+  "status": "completed",
+  "input": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\data\\satellite\\processed\\synthetic_test_scene.tif",
+  "detector": "cfar",
+  "band": 1,
+  "tile_size": 1024,
+  "overlap": 128,
+  "detection_count": 3,
+  "detections": [
+    {
+      "detection_id": "DET-000001",
+      "scene_id": "synthetic_test_scene",
+      "source_file": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\data\\satellite\\processed\\synthetic_test_scene.tif",
+      "band": 1,
+      "bbox_px": [
+        190,
+        169,
+        194,
+        171
+      ],
+      "center_pixel": [
+        192.0,
+        170.0
+      ],
+      "geolocation": {
+        "center_x": 80.384,
+        "center_y": 13.66,
+        "bbox_map": [
+          80.38,
+          13.658,
+          80.388,
+          13.662
+        ]
+      },
+      "crs": "EPSG:4326",
+      "detector": "CFAR-CA-2D",
+      "confidence": 0.999,
+      "detector_details": {
+        "bbox_px": [
+          190,
+          169,
+          194,
+          171
+        ],
+        "pixel_count": 8,
+        "peak_intensity": 7.0,
+        "background_mean": 0.10358106248841895,
+        "peak_to_background": 67.57992080630228,
+        "detector": "CFAR-CA-2D",
+        "confidence": 0.999,
+        "input_scale_used": "linear"
+      },
+      "latitude": 13.66,
+      "longitude": 80.384,
+      "evidence_crop": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\outputs\\evidence\\synthetic_test\\DET-000001.npy"
+    },
+    {
+      "detection_id": "DET-000002",
+      "scene_id": "synthetic_test_scene",
+      "source_file": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\data\\satellite\\processed\\synthetic_test_scene.tif",
+      "band": 1,
+      "bbox_px": [
+        83,
+        83,
+        87,
+        87
+      ],
+      "center_pixel": [
+        85.0,
+        85.0
+      ],
+      "geolocation": {
+        "center_x": 80.17,
+        "center_y": 13.83,
+        "bbox_map": [
+          80.166,
+          13.826,
+          80.174,
+          13.834
+        ]
+      },
+      "crs": "EPSG:4326",
+      "detector": "CFAR-CA-2D",
+      "confidence": 0.9926089280368999,
+      "detector_details": {
+        "bbox_px": [
+          83,
+          83,
+          87,
+          87
+        ],
+        "pixel_count": 16,
+        "peak_intensity": 8.0,
+        "background_mean": 0.19870908647370317,
+        "peak_to_background": 40.25985998913395,
+        "detector": "CFAR-CA-2D",
+        "confidence": 0.9926089280368999,
+        "input_scale_used": "linear"
+      },
+      "latitude": 13.83,
+      "longitude": 80.17,
+      "evidence_crop": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\outputs\\evidence\\synthetic_test\\DET-000002.npy"
+    },
+    {
+      "detection_id": "DET-000003",
+      "scene_id": "synthetic_test_scene",
+      "source_file": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\data\\satellite\\processed\\synthetic_test_scene.tif",
+      "band": 1,
+      "bbox_px": [
+        125,
+        126,
+        131,
+        130
+      ],
+      "center_pixel": [
+        128.0,
+        128.0
+      ],
+      "geolocation": {
+        "center_x": 80.256,
+        "center_y": 13.744,
+        "bbox_map": [
+          80.25,
+          13.74,
+          80.262,
+          13.748
+        ]
+      },
+      "crs": "EPSG:4326",
+      "detector": "CFAR-CA-2D",
+      "confidence": 0.9296500976099932,
+      "detector_details": {
+        "bbox_px": [
+          125,
+          126,
+          131,
+          130
+        ],
+        "pixel_count": 24,
+        "peak_intensity": 10.0,
+        "background_mean": 0.4497577614371462,
+        "peak_to_background": 22.234191063309762,
+        "detector": "CFAR-CA-2D",
+        "confidence": 0.9296500976099932,
+        "input_scale_used": "linear"
+      },
+      "latitude": 13.744,
+      "longitude": 80.256,
+      "evidence_crop": "C:\\Users\\ashwi\\PycharmProjects\\WelcomeScreen\\AstraX\\person1_satellite_app\\outputs\\evidence\\synthetic_test\\DET-000003.npy"
+    }
+  ]
+}

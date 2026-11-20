@@ -1,0 +1,16 @@
+.venv/
+.venv-person1/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.log
+*.SAFE/
+data/satellite/raw/**
+data/satellite/processed/**
+data/dataset/**
+ml/weights/**
+outputs/evidence/**
+outputs/previews/**
+reports/*.json
+!data/**/.gitkeep
+!ml/weights/.gitkeep

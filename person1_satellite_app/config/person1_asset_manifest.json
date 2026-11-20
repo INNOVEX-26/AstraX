@@ -1,0 +1,32 @@
+{
+  "manifest_version": 1,
+  "project": "MARITIME-AI",
+  "owner_work_package": "Person 1 - Satellite and AI",
+  "last_updated_utc": null,
+  "sentinel1": {
+    "status": "not_downloaded",
+    "product_id": null,
+    "product_type": "IW_GRDH_1S",
+    "polarization": ["VV", "VH"],
+    "acquisition_time_utc": null,
+    "orbit_direction": null,
+    "area_of_interest": null,
+    "original_product_path": "data/satellite/raw/sentinel_scene/",
+    "processed_geotiff_path": null
+  },
+  "ls_ssdd": {
+    "status": "not_downloaded",
+    "source_url": "https://github.com/TianwenZhang0825/LS-SSDD-v1.0-OPEN",
+    "local_path": "data/dataset/LS-SSDD/",
+    "annotation_format": "PASCAL-VOC XML"
+  },
+  "sar_model_checkpoint": {
+    "status": "not_verified",
+    "path": null,
+    "architecture": null,
+    "training_dataset": null,
+    "source_url": null,
+    "sha256": null,
+    "license": null
+  }
+}

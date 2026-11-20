@@ -1,0 +1,18 @@
+{
+  "input_directory": "data/satellite/raw",
+  "processed_directory": "data/satellite/processed",
+  "preview_directory": "outputs/previews",
+  "report_directory": "reports",
+  "snap": {
+    "gpt_executable": "",
+    "polarizations": ["VV", "VH"],
+    "resolution_m": 20,
+    "target_crs": "EPSG:32644",
+    "timeout_seconds": 7200
+  },
+  "notes": [
+    "EPSG:32644 is UTM zone 44N and is appropriate for the Chennai-area example only; choose the UTM CRS for your actual scene.",
+    "The preprocessing output is Sigma0 in linear units, not dB.",
+    "Ocean pixels are retained by setting nodataValueAtSea=false."
+  ]
+}
