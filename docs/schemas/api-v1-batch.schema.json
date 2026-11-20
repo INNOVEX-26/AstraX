@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astrax.invalid/schemas/api-v1-batch.schema.json",
+  "title": "AstraX API v1 detection batch",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "batch_id", "scene", "detector", "detections"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "batch_id": {"$ref": "#/$defs/id"},
+    "scene": {"$ref": "#/$defs/scene"},
+    "detector": {"$ref": "#/$defs/detector"},
+    "detections": {"type": "array", "items": {"$ref": "#/$defs/detection"}, "maxItems": 5000}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "scene": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scene_id", "data_provenance"],
+      "properties": {
+        "scene_id": {"$ref": "#/$defs/id"},
+        "platform": {"type": ["string", "null"], "maxLength": 100},
+        "product_type": {"type": ["string", "null"], "maxLength": 100},
+        "acquisition_time_utc": {"type": ["string", "null"], "format": "date-time"},
+        "data_provenance": {"enum": ["REAL", "SYNTHETIC", "UNKNOWN"]},
+        "crs": {"type": ["string", "null"]},
+        "footprint_bbox": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["min_longitude", "min_latitude", "max_longitude", "max_latitude"],
+          "properties": {
+            "min_longitude": {"type": "number", "minimum": -180, "maximum": 180},
+            "min_latitude": {"type": "number", "minimum": -90, "maximum": 90},
+            "max_longitude": {"type": "number", "minimum": -180, "maximum": 180},
+            "max_latitude": {"type": "number", "minimum": -90, "maximum": 90}
+          }
+        }
+      }
+    },
+    "detector": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"$ref": "#/$defs/id"},
+        "version": {"type": ["string", "null"], "maxLength": 100},
+        "model_name": {"type": ["string", "null"], "maxLength": 200}
+      }
+    },
+    "detection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["detection_id", "latitude", "longitude", "confidence"],
+      "properties": {
+        "detection_id": {"$ref": "#/$defs/id"},
+        "source_detection_id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+        "longitude": {"type": "number", "minimum": -180, "maximum": 180},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "bbox_pixels": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+        "estimated_length_m": {"type": ["number", "null"], "minimum": 0},
+        "cfar_confirmed": {"type": "boolean", "default": false, "description": "Legacy compatibility field; ignored for server scoring."},
+        "repeat_count": {"type": "integer", "minimum": 1, "default": 1},
+        "geolocation_quality": {"enum": ["GOOD", "MODERATE", "POOR", "UNKNOWN"], "default": "UNKNOWN"},
+        "evidence_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_.-]+$", "maxLength": 200}
+      }
+    }
+  }
+}

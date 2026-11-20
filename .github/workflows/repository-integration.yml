@@ -1,0 +1,28 @@
+name: AstraX repository integration
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-satellite-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            person1_satellite_app/pyproject.toml
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip install -e "person1_satellite_app[test]"
+      - name: Exercise synthetic raster, evidence upload, and API contract
+        working-directory: backend
+        run: python -m pytest -q tests/test_synthetic_integration.py
