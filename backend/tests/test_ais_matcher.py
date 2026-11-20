@@ -154,3 +154,27 @@ def test_unavailable_result_still_carries_provenance():
     res = match(make_store([rec(13.7, 80.0)]), lat=13.7, lon=80.0)
     assert res.ais_data_provenance == "SYNTHETIC"
     assert res.ais_source == "SYNTHETIC DEMO AIS"
+
+
+def test_missing_acquisition_time_is_unavailable_with_explanation():
+    res = match(make_store([rec(LAT, LON)]), when=None)
+    assert res.status == AIS_DATA_UNAVAILABLE
+    assert "unknown" in res.reason.lower()
+
+
+def test_multiple_possible_ais_positions_are_counted():
+    res = match(make_store([rec(13.001, 80.0, mmsi="1"), rec(13.002, 80.0, mmsi="2")]))
+    assert res.status == AIS_MATCHED
+    assert res.candidate_count == 2
+    assert res.nearest_ais_mmsi == "1"
+
+
+def test_bracketed_track_with_consistent_course_speed_is_interpolated():
+    before = AisRecord("123", T0 - timedelta(minutes=10), 13.0, 80.0, 6.0, 90.0, "synthetic", True)
+    after = AisRecord("123", T0 + timedelta(minutes=10), 13.0, 80.0333, 6.0, 90.0, "synthetic", True)
+    res = match(make_store([before, after]), lat=13.0, lon=80.01665)
+    assert res.status == AIS_MATCHED
+    assert res.interpolation_applied is True
+    assert res.interpolation_method == "bracketed_linear_same_mmsi"
+    assert res.interpolation_uncertainty_km > 0
+    assert "not a confidence bound" in res.reason

@@ -17,9 +17,9 @@ class Batch(Base):
     scene_id: Mapped[str] = mapped_column(String)
     platform: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     product_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    acquisition_time_utc: Mapped[datetime] = mapped_column(DateTime)  # stored as naive UTC
+    acquisition_time_utc: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # naive UTC when known
     data_provenance: Mapped[str] = mapped_column(String)
-    crs: Mapped[str] = mapped_column(String)
+    crs: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     footprint_bbox: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     detector_name: Mapped[str] = mapped_column(String)
     detector_version: Mapped[Optional[str]] = mapped_column(String, nullable=True)
@@ -34,11 +34,12 @@ class Batch(Base):
 
 class Detection(Base):
     __tablename__ = "detections"
-    __table_args__ = (UniqueConstraint("batch_id", "detection_id", name="uq_batch_detection"),)
+    __table_args__ = (UniqueConstraint("detection_id", name="uq_detection_id_global"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     batch_id: Mapped[str] = mapped_column(ForeignKey("batches.batch_id"))
     detection_id: Mapped[str] = mapped_column(String)
+    source_detection_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
     confidence: Mapped[float] = mapped_column(Float)
@@ -53,6 +54,11 @@ class Detection(Base):
     ais_status: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     ais_source: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     ais_data_provenance: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    ais_status_reason: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    ais_candidate_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    nearest_ais_mmsi: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    ais_interpolation_applied: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    ais_interpolation_uncertainty_km: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     nearest_ais_distance_km: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     nearest_ais_timestamp_utc: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     risk_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Step 5
@@ -61,3 +67,18 @@ class Detection(Base):
     risk_breakdown: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # factor-by-factor points
 
     batch: Mapped["Batch"] = relationship(back_populates="detections")
+
+
+class Evidence(Base):
+    __tablename__ = "evidence"
+    __table_args__ = (UniqueConstraint("detection_id", "source_scene_id", "data_provenance", "sha256", name="uq_evidence_retry"),)
+
+    evidence_id: Mapped[str] = mapped_column(String, primary_key=True)
+    detection_id: Mapped[str] = mapped_column(String, index=True)
+    source_scene_id: Mapped[str] = mapped_column(String)
+    data_provenance: Mapped[str] = mapped_column(String)
+    storage_name: Mapped[str] = mapped_column(String, unique=True)
+    content_type: Mapped[str] = mapped_column(String)
+    byte_size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime)

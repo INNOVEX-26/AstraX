@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timezone
 from typing import Annotated, Literal, Optional
 
@@ -35,15 +36,15 @@ class Scene(BaseModel):
     scene_id: Id
     platform: Optional[str] = Field(default=None, max_length=100)
     product_type: Optional[str] = Field(default=None, max_length=100)
-    acquisition_time_utc: AwareDatetime  # naive timestamps (no timezone) are rejected
-    data_provenance: Literal["SYNTHETIC", "REAL"]
-    crs: str = "EPSG:4326"
+    acquisition_time_utc: Optional[AwareDatetime] = None  # absent means unknown; never inferred
+    data_provenance: Literal["SYNTHETIC", "REAL", "UNKNOWN"]
+    crs: Optional[str] = None
     footprint_bbox: Optional[BBox] = None
 
     @field_validator("acquisition_time_utc")
     @classmethod
-    def to_utc(cls, v: datetime) -> datetime:
-        return v.astimezone(timezone.utc)
+    def to_utc(cls, v: Optional[datetime]) -> Optional[datetime]:
+        return v.astimezone(timezone.utc) if v is not None else None
 
 
 class Detector(BaseModel):
@@ -56,11 +57,13 @@ class DetectionIn(BaseModel):
     # Unknown fields (e.g. a client-sent ais_status / risk_score) are ignored
     # and never stored: the backend is the only authority for those.
     detection_id: Id
+    source_detection_id: Optional[Id] = None
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     bbox_pixels: Optional[list[float]] = Field(default=None, min_length=4, max_length=4)
     estimated_length_m: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    # Kept for compatibility only; the backend does not trust it for scoring.
     cfar_confirmed: bool = False
     repeat_count: int = Field(default=1, ge=1)
     geolocation_quality: Literal["GOOD", "MODERATE", "POOR", "UNKNOWN"] = "UNKNOWN"
@@ -75,6 +78,21 @@ class DetectionIn(BaseModel):
         if v is not None and (v.startswith(".") or ".." in v):
             raise ValueError("evidence_id must be an identifier, not a path")
         return v
+
+    @field_validator("bbox_pixels")
+    @classmethod
+    def finite_bbox(cls, value):
+        if value is not None and any(not math.isfinite(float(v)) for v in value):
+            raise ValueError("bbox_pixels values must be finite")
+        return value
+
+    @model_validator(mode="after")
+    def positive_bbox_dimensions(self):
+        if self.bbox_pixels is not None:
+            x0, y0, x1, y1 = self.bbox_pixels
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError("bbox_pixels must be [x_min, y_min, x_max, y_max] with positive dimensions")
+        return self
 
 
 class DetectionBatch(BaseModel):
@@ -99,14 +117,17 @@ class DetectionBatch(BaseModel):
 # ---------- responses ----------
 class DetectionOut(BaseModel):
     detection_id: str
+    source_detection_id: Optional[str] = None
     batch_id: str
     scene_id: str
-    acquisition_time_utc: datetime
+    acquisition_time_utc: Optional[datetime] = None
     scene_data_provenance: str
     latitude: float
     longitude: float
     confidence: float
     detector: str
+    detector_version: Optional[str] = None
+    detector_model_name: Optional[str] = None
     estimated_length_m: Optional[float] = None
     evidence_id: Optional[str] = None
     cfar_confirmed: bool
@@ -115,14 +136,40 @@ class DetectionOut(BaseModel):
     bbox_pixels: Optional[list[float]] = None
     # Filled in by later steps (Step 4 = AIS, Step 5 = score). None until then.
     ais_status: Optional[str] = None
+    ais_status_reason: Optional[str] = None
     ais_source: Optional[str] = None
     ais_data_provenance: Optional[str] = None
+    ais_candidate_count: Optional[int] = None
+    nearest_ais_mmsi: Optional[str] = None
+    ais_interpolation_applied: bool = False
+    ais_interpolation_uncertainty_km: Optional[float] = None
     nearest_ais_distance_km: Optional[float] = None
     nearest_ais_timestamp_utc: Optional[datetime] = None
     risk_score: Optional[int] = None
+    review_priority_score: Optional[int] = None
     risk_reasons: list[str] = []
     review_label: Optional[str] = None
     risk_breakdown: Optional[dict] = None
+    review_priority_breakdown: Optional[dict] = None
+
+
+class DetectionCollection(BaseModel):
+    detections: list[DetectionOut]
+    count: int
+    limit: int
+    truncated: bool
+
+
+class SummaryOut(BaseModel):
+    total_detections: int
+    ais_matched_count: int
+    unmatched_candidate_count: int
+    ais_unavailable_count: int
+    review_required_count: int
+    average_detector_confidence: Optional[float]
+    average_review_priority_score: Optional[float] = None
+    review_priority_distribution: dict[str, int]
+    observations_by_provenance: dict[str, int]
 
 
 class BulkResponse(BaseModel):

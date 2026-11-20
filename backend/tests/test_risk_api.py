@@ -22,7 +22,7 @@ def sample_store():
 
 def test_fixture_scores_and_labels(client, batch, sample_store):
     d = by_id(client.post(URL, json=batch))
-    assert (d["SYNTH-SHIP-001"]["risk_score"], d["SYNTH-SHIP-001"]["review_label"]) == (47, "LOW_PRIORITY")
+    assert (d["SYNTH-SHIP-001"]["risk_score"], d["SYNTH-SHIP-001"]["review_label"]) == (32, "LOW_PRIORITY")
     assert (d["SYNTH-SHIP-002"]["risk_score"], d["SYNTH-SHIP-002"]["review_label"]) == (64, "REVIEW_REQUIRED")
     assert (d["SYNTH-SHIP-003"]["risk_score"], d["SYNTH-SHIP-003"]["review_label"]) == (22, "LOW_PRIORITY")
 
@@ -33,7 +33,7 @@ def test_breakdown_is_returned(client, batch, sample_store):
     f = b["factors"]
     assert f["ais_mismatch"] == 0
     assert f["detector_confidence"] == pytest.approx(21.75)
-    assert f["cfar_corroboration"] == 15
+    assert f["independent_corroboration"] == 0
     assert f["repeat_observations"] == 0
     assert f["data_quality"] == 10
 
@@ -59,7 +59,7 @@ def test_no_ais_data_gives_zero_mismatch_points(client, batch):
     app.dependency_overrides[get_ais_store] = lambda: AisStore()
     dets = client.post(URL, json=batch).json()["detections"]
     assert all(d["risk_breakdown"]["factors"]["ais_mismatch"] == 0 for d in dets)
-    assert [d["risk_score"] for d in dets] == [47, 29, 22]
+    assert [d["risk_score"] for d in dets] == [32, 29, 22]
 
 
 def test_retry_returns_the_same_stored_scores(client, batch, sample_store):

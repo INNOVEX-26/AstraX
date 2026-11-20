@@ -14,7 +14,7 @@ RISK_MODEL = "review-priority-heuristic-v1"
 MAX_POINTS = {
     "ais_mismatch": 35,
     "detector_confidence": 25,
-    "cfar_corroboration": 15,
+    "independent_corroboration": 15,
     "repeat_observations": 15,
     "data_quality": 10,
 }
@@ -49,6 +49,7 @@ def score_detection(
     cfar_confirmed: bool,
     repeat_count: int,
     geolocation_quality: str,
+    independent_corroboration: bool = False,
     nearest_ais_distance_km: Optional[float] = None,  # only used in the explanation text
     review_threshold: int = REVIEW_THRESHOLD,
 ) -> RiskResult:
@@ -62,13 +63,15 @@ def score_detection(
 
     mismatch = float(MAX_POINTS["ais_mismatch"]) if ais_status == UNMATCHED_CANDIDATE else 0.0
     confidence_pts = MAX_POINTS["detector_confidence"] * conf
-    cfar_pts = float(MAX_POINTS["cfar_corroboration"]) if cfar_confirmed else 0.0
+    # Legacy client-side `cfar_confirmed` is intentionally ignored: a detector
+    # cannot independently corroborate its own output.
+    corroboration_pts = float(MAX_POINTS["independent_corroboration"]) if independent_corroboration else 0.0
     repeat_pts = float(
         min(MAX_POINTS["repeat_observations"], POINTS_PER_EXTRA_OBSERVATION * (repeats - 1))
     )
     quality_pts = QUALITY_POINTS[quality]
 
-    total = mismatch + confidence_pts + cfar_pts + repeat_pts + quality_pts
+    total = mismatch + confidence_pts + corroboration_pts + repeat_pts + quality_pts
     score = int(math.floor(round(total, 6) + 0.5))  # round half up, deterministic
     score = max(0, min(100, score))
     label = REVIEW_REQUIRED if score >= review_threshold else LOW_PRIORITY
@@ -76,7 +79,7 @@ def score_detection(
     factors = {
         "ais_mismatch": round(mismatch, 2),
         "detector_confidence": round(confidence_pts, 2),
-        "cfar_corroboration": round(cfar_pts, 2),
+        "independent_corroboration": round(corroboration_pts, 2),
         "repeat_observations": round(repeat_pts, 2),
         "data_quality": round(quality_pts, 2),
     }
@@ -104,9 +107,9 @@ def score_detection(
         f"Detector confidence {conf:.2f} (a detector score, not a calibrated probability)"
     )
     reasons.append(
-        "Corroborated by an independent CFAR check"
-        if cfar_confirmed
-        else "No independent CFAR corroboration"
+        "Corroborated by an independent detector source"
+        if independent_corroboration
+        else "No independent detector corroboration was established"
     )
     reasons.append(
         f"Observed in {repeats} independent scenes or observations"

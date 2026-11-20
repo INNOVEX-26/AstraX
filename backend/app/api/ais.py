@@ -31,5 +31,6 @@ def ais_status(store: AisStore = Depends(get_ais_store)):
         "time_end_utc": _z(cov.time_end_utc) if cov else None,
         "bbox": cov.bbox.model_dump() if cov else None,
         "coverage_notes": cov.coverage_notes if cov else None,
+        "coverage_semantics": "Declared data availability only; not a guarantee of radio reception.",
         "warnings": store.warnings,
     }

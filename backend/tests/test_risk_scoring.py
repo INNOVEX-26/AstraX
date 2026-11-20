@@ -25,7 +25,7 @@ def score(status=UNMATCHED_CANDIDATE, confidence=0.5, cfar=False, repeats=1, qua
 @pytest.mark.parametrize(
     "status,conf,cfar,quality,expected,label",
     [
-        (AIS_MATCHED, 0.87, True, "GOOD", 47, LOW_PRIORITY),             # 0 + 21.75 + 15 + 0 + 10
+        (AIS_MATCHED, 0.87, True, "GOOD", 32, LOW_PRIORITY),             # legacy CFAR flag cannot self-corroborate
         (UNMATCHED_CANDIDATE, 0.76, False, "GOOD", 64, REVIEW_REQUIRED),  # 35 + 19 + 0 + 0 + 10
         (AIS_DATA_UNAVAILABLE, 0.69, False, "MODERATE", 22, LOW_PRIORITY),  # 0 + 17.25 + 0 + 0 + 5
     ],
@@ -37,12 +37,23 @@ def test_fixture_like_scores(status, conf, cfar, quality, expected, label):
 
 
 def test_contract_example_inputs_follow_the_formula_not_the_illustrative_65():
-    # 35 + 21.75 + 15 + 0 + 10 = 81.75 -> 82 (the contract's "65" is only illustrative)
-    assert score(UNMATCHED_CANDIDATE, 0.87, True, 1, "GOOD").score == 82
+    # 35 + 21.75 + 0 + 0 + 10 = 66.75 -> 67; client CFAR assertion is ignored.
+    assert score(UNMATCHED_CANDIDATE, 0.87, True, 1, "GOOD").score == 67
 
 
 def test_maximum_is_100():
-    assert score(UNMATCHED_CANDIDATE, 1.0, True, 4, "GOOD").score == 100
+    assert score(UNMATCHED_CANDIDATE, 1.0, False, 4, "GOOD", independent_corroboration=True).score == 100
+
+
+def test_detector_cannot_award_itself_corroboration():
+    result = score(AIS_MATCHED, 1.0, True, 1, "GOOD")
+    assert result.factors["independent_corroboration"] == 0
+    assert any("No independent detector" in reason for reason in result.reasons)
+
+
+def test_independent_source_corroboration_uses_existing_weight():
+    result = score(AIS_MATCHED, 1.0, False, 1, "GOOD", independent_corroboration=True)
+    assert result.factors["independent_corroboration"] == 15
 
 
 def test_minimum_is_0():
@@ -159,3 +170,4 @@ def test_breakdown_shape():
     assert b["factors"]["ais_mismatch"] == 35.0
     assert b["total_before_rounding"] == 64.0
     assert b["max_points"]["detector_confidence"] == 25
+    assert b["max_points"]["independent_corroboration"] == 15
