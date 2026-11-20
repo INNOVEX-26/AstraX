@@ -68,7 +68,14 @@ def build_grd_preprocessing_graph(
     pols = [p.strip().upper() for p in polarizations if p.strip()]
     if not pols or any(p not in {"VV", "VH", "HH", "HV"} for p in pols):
         raise ValueError("polarizations must contain one or more of VV, VH, HH, HV")
-    crs_wkt = CRS.from_user_input(target_crs).to_wkt()
+    crs = CRS.from_user_input(target_crs)
+    authority = crs.to_authority()
+    if authority is None:
+        raise ValueError(
+            "SNAP Terrain-Correction requires an authority-coded CRS "
+            "(for example EPSG:32644); the supplied CRS has no recognized authority code."
+        )
+    map_projection = f"{authority[0]}:{authority[1]}"
 
     graph = ET.Element("graph", {"id": "Person1_Sentinel1_GRD_Preprocessing"})
     ET.SubElement(graph, "version").text = "1.0"
@@ -87,7 +94,7 @@ def build_grd_preprocessing_graph(
     node("Read", "Read", [], {"file": str(source)})
     node(
         "Apply-Orbit-File", "Apply-Orbit-File", ["Read"],
-        {"orbitType": "AUTO", "polyDegree": "3", "continueOnFail": "false"},
+        {"orbitType": "Sentinel Precise (Auto Download)", "polyDegree": "3", "continueOnFail": "false"},
     )
     node(
         "ThermalNoiseRemoval", "ThermalNoiseRemoval", ["Apply-Orbit-File"],
@@ -118,7 +125,7 @@ def build_grd_preprocessing_graph(
             "demResamplingMethod": "BILINEAR_INTERPOLATION",
             "imgResamplingMethod": "BILINEAR_INTERPOLATION",
             "pixelSpacingInMeter": str(float(resolution_m)),
-            "mapProjection": crs_wkt,
+            "mapProjection": map_projection,
             "alignToStandardGrid": "false",
             "standardGridOriginX": "0.0",
             "standardGridOriginY": "0.0",
@@ -132,7 +139,7 @@ def build_grd_preprocessing_graph(
             "saveSelectedSourceBand": "true",
         },
     )
-    node("Write", "Write", ["Terrain-Correction"], {"file": str(destination), "formatName": "GeoTIFF"})
+    node("Write", "Write", ["Terrain-Correction"], {"file": str(destination), "formatName": "GeoTIFF-BigTIFF"})
     return ET.ElementTree(graph)
 
 

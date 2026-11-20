@@ -8,7 +8,7 @@ from typing import Iterable
 
 
 _PRODUCT_RE = re.compile(
-    r"(?P<mission>S1[AB])_(?P<mode>[A-Z]{2})_(?P<product>GRD[HFM])_(?P<class>1S[A-Z]{2})_"
+    r"(?P<mission>S1[ABCD])_(?P<mode>[A-Z]{2})_(?P<product>GRD[HFM])_(?P<class>1S[A-Z]{2})_"
     r"(?P<start>\d{8}T\d{6})_(?P<stop>\d{8}T\d{6})",
     re.IGNORECASE,
 )
