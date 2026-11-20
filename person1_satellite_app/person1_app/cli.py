@@ -10,6 +10,10 @@ from .raster import create_preview, inspect_raster, save_raster_report
 from .snap import run_snap_preprocessing
 from .detection import detect_raster
 from .cfar import CFARConfig
+from .integration import export_batch, send_batch, retry_pending
+from .review import review_report, create_review_overlay
+from .scene_validation import validate_scene, save_scene_validation_report
+from .catalogue import search_scenes, interactive_download
 
 
 def _write_json(data: dict, path: Path | None) -> None:
@@ -73,6 +77,58 @@ def build_parser() -> argparse.ArgumentParser:
     detect.add_argument("--input-scale", choices=["auto", "linear", "db"], default="auto")
     detect.add_argument("--evidence-dir", type=Path, default=Path("outputs/evidence"))
 
+    export = subparsers.add_parser("export-batch", help="Convert detection report to shared API v1 batch JSON")
+    export.add_argument("--input", type=Path, required=True)
+    export.add_argument("--output", type=Path, default=Path("outputs/integration/detection_batch.json"))
+    export.add_argument("--scene-metadata", type=Path, help="Optional JSON metadata overrides")
+    export.add_argument("--provenance", choices=["REAL", "SYNTHETIC", "UNKNOWN"], default="UNKNOWN")
+
+    send = subparsers.add_parser("send-batch", help="POST a batch to the local backend; queues locally if unavailable")
+    send.add_argument("--input", type=Path, required=True)
+    send.add_argument("--backend-url", default=None)
+    send.add_argument("--timeout", type=float, default=8.0)
+    send.add_argument("--pending-dir", type=Path, default=Path("outputs/pending_batches"))
+
+    review = subparsers.add_parser("review", help="Rank detection candidates for human review using transparent heuristics")
+    review.add_argument("--input", type=Path, required=True)
+    review.add_argument("--output", type=Path, default=Path("outputs/review/review_report.json"))
+
+    overlay = subparsers.add_parser("overlay", help="Create a detection overlay and evidence PNG crops")
+    overlay.add_argument("--raster", type=Path, required=True)
+    overlay.add_argument("--detections", type=Path, required=True)
+    overlay.add_argument("--output", type=Path, default=Path("outputs/review/detection_overlay.png"))
+    overlay.add_argument("--crops-dir", type=Path, default=Path("outputs/review/crops"))
+    overlay.add_argument("--max-side", type=int, default=2400)
+
+    scene_check = subparsers.add_parser("validate-scene", help="Audit a processed SAR GeoTIFF and supplied scene/SNAP metadata")
+    scene_check.add_argument("--input", type=Path, required=True)
+    scene_check.add_argument("--metadata", type=Path, help="Optional operator-verified scene metadata JSON")
+    scene_check.add_argument("--report", type=Path, default=Path("reports/scene_validation.json"))
+    scene_check.add_argument("--band", type=int, default=1)
+    scene_check.add_argument("--sample-size", type=int, default=2048)
+    scene_check.add_argument("--value-scale", choices=["auto", "linear", "db"], default="auto")
+    scene_check.add_argument("--snap-graph", type=Path, help="Optional SNAP graph XML used for this output")
+    scene_check.add_argument("--snap-log", type=Path, help="Optional SNAP GPT execution log")
+    scene_check.add_argument("--max-nodata-percent", type=float, default=95.0)
+
+
+    search_scenes_cmd = subparsers.add_parser("search-scenes", help="Search Copernicus for Sentinel-1 IW GRD products intersecting an AOI")
+    search_scenes_cmd.add_argument("--bbox", nargs=4, type=float, required=True, metavar=("WEST", "SOUTH", "EAST", "NORTH"), help="EPSG:4326 bounding box")
+    search_scenes_cmd.add_argument("--start", required=True, help="Inclusive start date YYYY-MM-DD")
+    search_scenes_cmd.add_argument("--end", required=True, help="Exclusive end date YYYY-MM-DD")
+    search_scenes_cmd.add_argument("--product-type", default="IW_GRDH_1S")
+    search_scenes_cmd.add_argument("--limit", type=int, default=30)
+    search_scenes_cmd.add_argument("--report", type=Path, default=Path("reports/copernicus_scene_search.json"))
+
+    download_scene_cmd = subparsers.add_parser("download-scene", help="Download and verify a Copernicus SAFE ZIP by catalogue UUID")
+    download_scene_cmd.add_argument("--product-id", required=True, help="UUID from search-scenes")
+    download_scene_cmd.add_argument("--output", type=Path, required=True, help="Destination .zip under data/satellite/raw")
+
+    retry = subparsers.add_parser("retry-pending", help="Retry locally queued batches")
+    retry.add_argument("--backend-url", default=None)
+    retry.add_argument("--timeout", type=float, default=8.0)
+    retry.add_argument("--pending-dir", type=Path, default=Path("outputs/pending_batches"))
+
     return parser
 
 
@@ -116,6 +172,67 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps({"status": report["status"], "detection_count": report["detection_count"],
                              "report_path": str(args.output)}, indent=2))
+            return 0
+
+        if args.command == "export-batch":
+            report = json.loads(args.input.read_text(encoding="utf-8"))
+            metadata = json.loads(args.scene_metadata.read_text(encoding="utf-8")) if args.scene_metadata else None
+            batch = export_batch(report, args.output, metadata, args.provenance)
+            print(json.dumps({"status": "completed", "batch_id": batch["batch_id"],
+                             "detection_count": len(batch["detections"]), "output": str(args.output)}, indent=2))
+            return 0
+
+        if args.command == "send-batch":
+            result = send_batch(args.input, args.backend_url, args.timeout, args.pending_dir)
+            print(json.dumps(result, indent=2))
+            return 0 if result["status"] == "sent" else 3
+
+        if args.command == "review":
+            result = review_report(args.input, args.output)
+            print(json.dumps({"status": "completed", "summary": result["review"]["summary"],
+                             "output": str(args.output)}, indent=2))
+            return 0
+
+        if args.command == "overlay":
+            result = create_review_overlay(args.raster, args.detections, args.output, args.crops_dir, args.max_side)
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.command == "validate-scene":
+            report = validate_scene(
+                args.input,
+                args.metadata,
+                band=args.band,
+                sample_size=args.sample_size,
+                value_scale=args.value_scale,
+                snap_graph_path=args.snap_graph,
+                snap_log_path=args.snap_log,
+                max_nodata_percent=args.max_nodata_percent,
+            )
+            save_scene_validation_report(report, args.report)
+            print(json.dumps({
+                "status": report["status"],
+                "readiness": report["readiness"],
+                "report": str(args.report.resolve()),
+                "warning_count": len(report["warnings"]),
+                "error_count": len(report["errors"]),
+            }, indent=2))
+            return 0 if report["status"] != "FAILED" else 2
+
+
+        if args.command == "search-scenes":
+            result = search_scenes(args.bbox, args.start, args.end, product_type=args.product_type, limit=args.limit)
+            _write_json(result, args.report)
+            return 0
+
+        if args.command == "download-scene":
+            result = interactive_download(args.product_id, args.output)
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.command == "retry-pending":
+            result = retry_pending(args.backend_url, args.pending_dir, args.timeout)
+            print(json.dumps(result, indent=2))
             return 0
 
         if args.command == "snap-process":

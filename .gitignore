@@ -1,0 +1,39 @@
+﻿# Python environments
+.venv/
+.venv*/
+**/.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE configuration
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Satellite datasets
+/data/
+*.SAFE/
+
+# Generated outputs
+/person1_satellite_app/outputs/
+/reports/
+
+# SNAP processing artifacts
+*_snap.log
+*_snap_graph.xml
+snap_output_formats.txt
+*.dim/
+*.data/
+
+# Temporary backups
+*.bak
+*.backup
+*.orbit-backup
+*.pre-bigtiff-backup
