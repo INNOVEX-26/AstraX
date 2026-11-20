@@ -132,3 +132,20 @@ class BulkResponse(BaseModel):
     idempotent_replay: bool
     detection_count: int
     detections: list[DetectionOut]
+
+class DetectionListResponse(BaseModel):
+    detections: list[DetectionOut]
+    returned: int
+    total_matching: int  # before limit/offset
+    limit: int
+    offset: int
+
+
+class MetricsSummary(BaseModel):
+    total_detections: int
+    by_ais_status: dict[str, int]
+    high_priority_count: int  # review_label == REVIEW_REQUIRED
+    review_threshold: int
+    batch_count: int
+    scene_data_provenance: dict[str, int]
+    batch_id: Optional[str] = None  # echoes the optional filter

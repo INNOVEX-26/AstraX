@@ -1,20 +1,27 @@
 import hashlib
 import json
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
+from app.config import REVIEW_THRESHOLD
 from app.db import get_db
 from app.errors import ApiError
 from app.models import Batch, Detection
-from app.schemas import BulkResponse, DetectionBatch, DetectionOut
-from app.services.ais_matcher import match_detection
+from app.schemas import (
+    BulkResponse,
+    DetectionBatch,
+    DetectionListResponse,
+    DetectionOut,
+    MetricsSummary,
+)
+from app.services.ais_matcher import AIS_STATUSES, match_detection
 from app.services.ais_store import AisStore, get_ais_store
-
-from app.services.risk_scoring import score_detection
+from app.services.risk_scoring import REVIEW_REQUIRED, score_detection
 
 router = APIRouter(prefix="/api/v1", tags=["detections"])
 
@@ -97,6 +104,7 @@ def ingest_bulk(
             raise _conflict(payload.batch_id)
         return _build_response(existing, replay=True)  # retry: 200, stored results, nothing duplicated
 
+
     scene, det = payload.scene, payload.detector
     batch = Batch(
         batch_id=payload.batch_id,
@@ -160,3 +168,123 @@ def ingest_bulk(
 
     response.status_code = 201
     return _build_response(batch, replay=False)
+
+# ---------------------------------------------------------------------------
+# Read endpoints
+# ---------------------------------------------------------------------------
+AisStatusFilter = Literal["AIS_MATCHED", "UNMATCHED_CANDIDATE", "AIS_DATA_UNAVAILABLE"]
+
+
+def _apply(stmt, conditions):
+    for condition in conditions:
+        stmt = stmt.where(condition)
+    return stmt
+
+
+@router.get("/detections", response_model=DetectionListResponse)
+def list_detections(
+    batch_id: Optional[str] = None,
+    ais_status: Optional[AisStatusFilter] = None,
+    min_risk: Optional[int] = Query(default=None, ge=0, le=100),
+    limit: int = Query(default=500, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    conditions = []
+    if batch_id is not None:
+        conditions.append(Detection.batch_id == batch_id)
+    if ais_status is not None:
+        conditions.append(Detection.ais_status == ais_status)
+    if min_risk is not None:
+        conditions.append(Detection.risk_score >= min_risk)
+
+    total = db.scalar(_apply(select(func.count()).select_from(Detection), conditions))
+    stmt = (
+        _apply(select(Detection).options(joinedload(Detection.batch)), conditions)
+        .order_by(Detection.risk_score.desc(), Detection.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = db.scalars(stmt).all()
+    return DetectionListResponse(
+        detections=[_to_out(d.batch, d) for d in rows],
+        returned=len(rows),
+        total_matching=total or 0,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/detections/{detection_id}", response_model=DetectionOut)
+def get_detection(
+    detection_id: str,
+    batch_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(Detection)
+        .options(joinedload(Detection.batch))
+        .where(Detection.detection_id == detection_id)
+    )
+    if batch_id is not None:
+        stmt = stmt.where(Detection.batch_id == batch_id)
+    rows = db.scalars(stmt.order_by(Detection.id)).all()
+
+    if not rows:
+        raise ApiError(404, "DETECTION_NOT_FOUND", f"no detection with id '{detection_id}'")
+    if len(rows) > 1:
+        raise ApiError(
+            409,
+            "AMBIGUOUS_DETECTION_ID",
+            f"detection_id '{detection_id}' exists in {len(rows)} batches; add ?batch_id=...",
+        )
+    return _to_out(rows[0].batch, rows[0])
+
+
+@router.get("/metrics/summary", response_model=MetricsSummary, tags=["metrics"])
+def metrics_summary(batch_id: Optional[str] = None, db: Session = Depends(get_db)):
+    conditions = []
+    if batch_id is not None:
+        conditions.append(Detection.batch_id == batch_id)
+
+    total = db.scalar(_apply(select(func.count()).select_from(Detection), conditions)) or 0
+
+    by_status = {s: 0 for s in AIS_STATUSES}  # always report all three, even when 0
+    status_rows = db.execute(
+        _apply(select(Detection.ais_status, func.count()).group_by(Detection.ais_status), conditions)
+    ).all()
+    for status, n in status_rows:
+        if status in by_status:
+            by_status[status] = n
+
+    high = db.scalar(
+        _apply(
+            select(func.count()).select_from(Detection).where(Detection.review_label == REVIEW_REQUIRED),
+            conditions,
+        )
+    ) or 0
+
+    provenance_rows = db.execute(
+        _apply(
+            select(Batch.data_provenance, func.count())
+            .select_from(Detection)
+            .join(Batch, Batch.batch_id == Detection.batch_id)
+            .group_by(Batch.data_provenance),
+            conditions,
+        )
+    ).all()
+
+    batch_stmt = select(func.count()).select_from(Batch)
+    if batch_id is not None:
+        batch_stmt = batch_stmt.where(Batch.batch_id == batch_id)
+    batch_count = db.scalar(batch_stmt) or 0
+
+    return MetricsSummary(
+        total_detections=total,
+        by_ais_status=by_status,
+        high_priority_count=high,
+        review_threshold=REVIEW_THRESHOLD,
+        batch_count=batch_count,
+        scene_data_provenance={prov: n for prov, n in provenance_rows},
+        batch_id=batch_id,
+    )
