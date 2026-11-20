@@ -21,6 +21,9 @@ yolo = ["ultralytics>=8.3"]
 [project.scripts]
 person1-satellite = "person1_app.cli:main"
 
+[project.entry-points."astrax.plugins"]
+example_peak = "person1_app.plugins.example_detector:ExamplePeakDetector"
+
 [tool.setuptools.packages.find]
 include = ["person1_app*"]
 

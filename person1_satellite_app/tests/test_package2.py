@@ -147,6 +147,27 @@ def test_detect_raster_writes_json_and_geographic_coordinates(tmp_path):
     assert 19.0 < record["latitude"] < 20.0
     assert 10.0 < record["longitude"] < 11.0
     assert Path(record["evidence_crop"]).exists()
+    assert record["polarization_measurements"]["polarization"] == "BAND_1"
+    assert record["polarization_measurements"]["peak_to_background"] > 2
+
+
+def test_vv_and_vh_reports_keep_polarization_specific_measurements(tmp_path):
+    tif = tmp_path / "synthetic_vv_vh.tif"
+    data = np.full((2, 96, 96), 0.1, dtype=np.float32)
+    data[0, 43:47, 50:54] = 20
+    data[1, 44:48, 50:54] = 9
+    with rasterio.open(tif, "w", driver="GTiff", width=96, height=96, count=2,
+                       dtype="float32", crs="EPSG:4326", transform=from_origin(10, 20, .001, .001)) as ds:
+        ds.write(data)
+        ds.set_band_description(1, "Sigma0_VV")
+        ds.set_band_description(2, "Sigma0_VH")
+    cfg = CFARConfig(guard_radius=1, training_radius=5, probability_false_alarm=1e-4,
+                     input_scale="linear", min_peak_to_background=2.0)
+    vv = detect_raster(tif, tmp_path / "vv.json", band=1, tile_size=96, overlap=0, cfar_config=cfg)
+    vh = detect_raster(tif, tmp_path / "vh.json", band=2, tile_size=96, overlap=0, cfar_config=cfg)
+    assert vv["detections"][0]["polarization_measurements"]["polarization"] == "VV"
+    assert vh["detections"][0]["polarization_measurements"]["polarization"] == "VH"
+    assert vv["detections"][0]["polarization_measurements"]["peak_intensity"] != vh["detections"][0]["polarization_measurements"]["peak_intensity"]
 
 
 def test_detection_exports_wgs84_polygon_preserving_pixels_and_payload(tmp_path):

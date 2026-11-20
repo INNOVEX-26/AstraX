@@ -126,7 +126,7 @@ def test_snap_graph_contains_required_processing_order(tmp_path: Path) -> None:
     source = tmp_path / PRODUCT_NAME
     source.mkdir()
     output = tmp_path / "processed.tif"
-    graph = build_grd_preprocessing_graph(source, output)
+    graph = build_grd_preprocessing_graph(source, output, target_crs="EPSG:32644")
     root = graph.getroot()
     nodes = root.findall("node")
     ids = [node.attrib["id"] for node in nodes]
@@ -225,7 +225,7 @@ def _run_fake_snap(tmp_path, monkeypatch, *, output_kind="valid", return_code=0,
         return process
 
     monkeypatch.setattr("person1_app.snap.subprocess.Popen", fake_popen)
-    result = run_snap_preprocessing(safe, output, gpt_path=fake_gpt)
+    result = run_snap_preprocessing(safe, output, gpt_path=fake_gpt, target_crs="EPSG:32644")
     return safe, output, result, captured
 
 
@@ -347,7 +347,7 @@ def test_snap_runner_refuses_to_overwrite_existing_output(tmp_path, monkeypatch)
     fake_gpt.write_text("fake executable placeholder", encoding="utf-8")
     before = output.read_bytes()
     with pytest.raises(FileExistsError, match="Refusing to overwrite"):
-        run_snap_preprocessing(safe, output, gpt_path=fake_gpt)
+        run_snap_preprocessing(safe, output, gpt_path=fake_gpt, target_crs="EPSG:32644")
     assert output.read_bytes() == before
 
 

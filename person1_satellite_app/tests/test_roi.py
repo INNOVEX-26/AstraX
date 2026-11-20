@@ -17,6 +17,7 @@ from person1_app.roi import (
     write_scene_footprint_report,
 )
 from person1_app.snap import build_grd_preprocessing_graph
+from person1_app.geo import local_utm_crs
 
 
 SYNTHETIC_CRS = "EPSG:32644"
@@ -38,6 +39,26 @@ def _to_geojson(ring):
     coords = [list(point) for point in ring]
     coords.append(coords[0])
     return {"type": "Polygon", "coordinates": [coords]}
+
+
+def _synthetic_safe_directory(tmp_path):
+    safe = tmp_path / "S1A_IW_GRDH_1SDV_20261119T041234_TEST.SAFE"
+    (safe / "annotation").mkdir(parents=True)
+    (safe / "manifest.safe").write_text(
+        "<xfdu><coordinates>60.0,4.0 60.0,4.2 60.2,4.2 60.2,4.0</coordinates></xfdu>",
+        encoding="utf-8",
+    )
+    points = "".join(
+        f"<geolocationGridPoint><latitude>{lat}</latitude><longitude>{lon}</longitude></geolocationGridPoint>"
+        for lon, lat in ((4.0, 60.0), (4.2, 60.0), (4.2, 60.2), (4.0, 60.2))
+    )
+    for polarization in ("vv", "vh"):
+        (safe / "annotation" / f"s1a-iw-grd-{polarization}-synthetic.xml").write_text(
+            "<product><imageInformation><numberOfLines>100</numberOfLines>"
+            f"<numberOfSamples>100</numberOfSamples></imageInformation><geolocationGridPointList>{points}</geolocationGridPointList></product>",
+            encoding="utf-8",
+        )
+    return safe
 
 
 def test_center_generates_metric_50km_square_and_geo_transform():
@@ -109,6 +130,30 @@ def test_scene_report_has_footprint_and_fit_area_artifacts(tmp_path):
     assert "polygon" in (tmp_path / "scene_footprint.svg").read_text(encoding="utf-8")
 
 
+def test_auto_local_utm_handles_zone_special_cases_and_southern_hemisphere():
+    assert local_utm_crs(4.0, 60.0).to_epsg() == 32632  # Norway exception
+    assert local_utm_crs(15.0, 78.0).to_epsg() == 32633  # Svalbard exception
+    assert local_utm_crs(18.0, -34.0).to_epsg() == 32734
+    with pytest.raises(ValueError, match="outside 80°S–84°N"):
+        local_utm_crs(0, 85)
+
+
+def test_safe_directory_geolocation_selects_local_crs_for_snap_graph_and_report(tmp_path):
+    source = _synthetic_safe_directory(tmp_path)
+    scene = inspect_sentinel_scene(source)
+    assert scene.mission == "S1A"
+    assert scene.polarizations == ("VH", "VV")
+
+    graph = build_grd_preprocessing_graph(source, tmp_path / "out.tif")
+    terrain = next(node for node in graph.getroot().findall("node") if node.get("id") == "Terrain-Correction")
+    assert terrain.findtext("parameters/mapProjection") == "EPSG:32632"
+
+    report_dir = tmp_path / "report"
+    write_scene_footprint_report(scene, report_dir)
+    metadata = json.loads((report_dir / "scene_metadata.json").read_text(encoding="utf-8"))
+    assert metadata["fit_area_crs"] == "EPSG:32632"
+
+
 def test_actual_zip_has_footprint_and_both_measurements():
     project_root = Path(__file__).resolve().parents[2]
     source = project_root / "data/satellite/raw/sentinel_scene/S1D_IW_GRDH_1SDV_20261028T003108_20261028T003137_005208_009E36_3573.zip"
@@ -161,7 +206,7 @@ def test_snap_roi_cli_accepts_both_selection_methods():
 
 
 def test_full_scene_graph_is_unchanged_without_roi(tmp_path):
-    graph = build_grd_preprocessing_graph("source.zip", tmp_path / "out.tif")
+    graph = build_grd_preprocessing_graph("source.zip", tmp_path / "out.tif", target_crs=SYNTHETIC_CRS)
     ids = [node.get("id") for node in graph.getroot().findall("node")]
     assert ids == ["Read", "Apply-Orbit-File", "ThermalNoiseRemoval", "Remove-GRD-Border-Noise",
                    "Calibration", "Terrain-Correction", "Write"]

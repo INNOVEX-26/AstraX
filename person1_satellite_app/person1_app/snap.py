@@ -21,6 +21,7 @@ import rasterio
 from pyproj import CRS
 
 from .ingest import inspect_satellite_input
+from .geo import geographic_center, local_utm_crs
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,18 @@ class SnapRunResult:
     duration_seconds: float
     receipt_path: str
     resource_config: dict[str, Any]
+
+
+def _resolve_target_crs(input_path: str | Path, target_crs: str | None) -> str:
+    if target_crs:
+        return CRS.from_user_input(target_crs).to_string()
+    # Scene metadata is the source of the default; do not guess from a developer's
+    # location, file name, or output raster. ROI runs already pass their planned CRS.
+    from .roi import inspect_sentinel_scene
+
+    scene = inspect_sentinel_scene(input_path)
+    center_lon, center_lat = geographic_center(scene.footprint_wgs84)
+    return local_utm_crs(center_lon, center_lat).to_string()
 
 
 @dataclass(frozen=True)
@@ -361,7 +374,7 @@ def build_grd_preprocessing_graph(
     output_path: str | Path,
     polarizations: Sequence[str] = ("VV", "VH"),
     resolution_m: float = 20.0,
-    target_crs: str = "EPSG:32644",
+    target_crs: str | None = None,
     roi_wkt: str | None = None,
     roi_early_wkt: str | None = None,
 ) -> ET.ElementTree:
@@ -379,12 +392,13 @@ def build_grd_preprocessing_graph(
     pols = [p.strip().upper() for p in polarizations if p.strip()]
     if not pols or any(p not in {"VV", "VH", "HH", "HV"} for p in pols):
         raise ValueError("polarizations must contain one or more of VV, VH, HH, HV")
+    target_crs = _resolve_target_crs(source, target_crs)
     crs = CRS.from_user_input(target_crs)
     authority = crs.to_authority()
     if authority is None:
         raise ValueError(
             "SNAP Terrain-Correction requires an authority-coded CRS "
-            "(for example EPSG:32644); the supplied CRS has no recognized authority code."
+            "(for example a local UTM EPSG code); the supplied CRS has no recognized authority code."
         )
     map_projection = f"{authority[0]}:{authority[1]}"
 
@@ -475,7 +489,7 @@ def run_snap_preprocessing(
     graph_path: str | Path | None = None,
     polarizations: Sequence[str] = ("VV", "VH"),
     resolution_m: float = 20.0,
-    target_crs: str = "EPSG:32644",
+    target_crs: str | None = None,
     timeout_seconds: int = 7200,
     resource_config_path: str | Path | None = None,
     parallelism: int | None = None,
@@ -491,6 +505,7 @@ def run_snap_preprocessing(
         raise ValueError("SNAP GRD preprocessing requires a valid Sentinel-1 SAFE directory or SAFE ZIP archive")
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
+    target_crs = _resolve_target_crs(source, target_crs)
 
     resources = load_snap_resource_config(
         resource_config_path, parallelism=parallelism, tile_cache=tile_cache, clear_cache=clear_cache,

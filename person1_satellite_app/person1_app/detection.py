@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,14 @@ from .cfar import CFARConfig, detect_cfar
 from .tiling import Tile
 from .yolo_adapter import YoloDetector
 from .snap import assert_snap_output_complete
+
+
+def _polarization_name(dataset, band: int) -> str:
+    description = dataset.descriptions[band - 1] if dataset.descriptions else None
+    tags = dataset.tags(band)
+    declared = " ".join([description or "", *tags.keys(), *tags.values()])
+    match = re.search(r"(?<![A-Z])(VV|VH|HH|HV)(?![A-Z])", declared.upper())
+    return match.group(1) if match else f"BAND_{band}"
 
 
 def _bbox_to_geo(transform, bbox: list[int]) -> dict[str, Any]:
@@ -87,6 +96,7 @@ def detect_raster(
     with rasterio.open(source) as ds:
         if band < 1 or band > ds.count:
             raise ValueError(f"Band {band} invalid; raster has {ds.count} band(s)")
+        polarization = _polarization_name(ds, band)
         stride = tile_size - overlap
         rows = list(range(0, max(ds.height - tile_size, 0) + 1, stride))
         cols = list(range(0, max(ds.width - tile_size, 0) + 1, stride))
@@ -122,6 +132,15 @@ def detect_raster(
                         "detector": raw.get("detector", detector.upper()),
                         "confidence": float(raw.get("confidence", 0.0)),
                         "detector_details": raw,
+                        "polarization_measurements": {
+                            "polarization": polarization,
+                            "band_index": band,
+                            "peak_intensity": raw.get("peak_intensity"),
+                            "background_mean": raw.get("background_mean"),
+                            "peak_to_background": raw.get("peak_to_background"),
+                            "pixel_count": raw.get("pixel_count"),
+                            "intensity_scale": "linear_power" if detector == "cfar" else None,
+                        },
                     }
                     if ds.crs:
                         from rasterio.warp import transform as warp_transform

@@ -6,12 +6,15 @@ import math
 import re
 import zipfile
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from pyproj import CRS, Transformer
 import rasterio
+
+from .geo import geographic_center, local_utm_crs
 
 
 ROI_SIZE_M = 50_000.0
@@ -26,6 +29,41 @@ def _local(tag: str) -> str:
 def _node_text(parent: ET.Element, name: str) -> str | None:
     node = next((item for item in parent.iter() if _local(item.tag) == name), None)
     return node.text.strip() if node is not None and node.text else None
+
+
+class _DirectoryArchive:
+    """Small SAFE-directory adapter matching the read-only ZipFile operations used here."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.prefix = root.name + "/"
+        self._members = {
+            self.prefix + path.relative_to(root).as_posix(): path
+            for path in root.rglob("*") if path.is_file()
+        }
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+    def namelist(self):
+        return list(self._members)
+
+    def read(self, name: str):
+        try:
+            return self._members[name].read_bytes()
+        except KeyError as exc:
+            raise KeyError(f"SAFE member not found: {name}") from exc
+
+    def infolist(self):
+        entries = []
+        for name, path in self._members.items():
+            entry = zipfile.ZipInfo(name)
+            entry.file_size = path.stat().st_size
+            entries.append(entry)
+        return entries
 
 
 def _parse_coordinates(text: str) -> list[tuple[float, float]]:
@@ -187,10 +225,14 @@ class SceneInfo:
 
 def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
     source = Path(path).expanduser().resolve()
-    if not source.is_file() or source.suffix.lower() != ".zip":
-        raise ValueError("Scene inspection currently requires the downloaded Sentinel-1 SAFE ZIP")
+    if source.is_dir() and source.suffix.lower() == ".safe":
+        archive_factory = lambda: _DirectoryArchive(source)
+    elif source.is_file() and source.suffix.lower() == ".zip":
+        archive_factory = lambda: zipfile.ZipFile(source)
+    else:
+        raise ValueError("Scene inspection requires a Sentinel-1 SAFE directory or SAFE ZIP")
     try:
-        with zipfile.ZipFile(source) as archive:
+        with archive_factory() as archive:
             names = archive.namelist()
             manifest_name = next((n for n in names if n.lower().endswith(".safe/manifest.safe")), None)
             if manifest_name is None:
@@ -210,14 +252,17 @@ def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
                     if href and "measurement/" in href.lower():
                         refs.append(href.lstrip("./"))
 
-            annotation_names = [name for name in names if "/annotation/s1d-iw-grd-" in name.lower() and name.lower().endswith(".xml")]
+            annotation_names = [
+                name for name in names
+                if re.search(r"/annotation/s1[a-z0-9]-iw-grd-", name.lower()) and name.lower().endswith(".xml")
+            ]
             by_pol: dict[str, tuple[ET.Element, str]] = {}
             for name in annotation_names:
-                match = re.search(r"grd-(vv|vh)-", name, re.IGNORECASE)
+                match = re.search(r"grd-(vv|vh|hh|hv)-", name, re.IGNORECASE)
                 if match:
                     by_pol[match.group(1).upper()] = (ET.fromstring(archive.read(name)), name)
             if not by_pol:
-                raise ValueError("SAFE annotation XML has no VV/VH geolocation grids")
+                raise ValueError("SAFE annotation XML has no supported Sentinel-1 IW GRD polarization grids")
             overlay_entry = next((n for n in names if n.lower().endswith("/preview/map-overlay.kml")), None)
             quicklook_entry = next((n for n in names if n.lower().endswith("/preview/quick-look.png")), None)
             quicklook_corners: list[tuple[float, float]] = []
@@ -232,6 +277,7 @@ def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
             points: list[tuple[float, float]] = []
             geolocation_count = 0
             dims: dict[str, tuple[int, int]] = {}
+            reference_polarization = "VV" if "VV" in by_pol else sorted(by_pol)[0]
             for pol, (doc, annotation_path) in by_pol.items():
                 image_info = next((node for node in doc.iter() if _local(node.tag) == "imageInformation"), None)
                 if image_info is not None:
@@ -245,9 +291,9 @@ def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
                     lat, lon = _node_text(node, "latitude"), _node_text(node, "longitude")
                     if lat is not None and lon is not None:
                         point = (float(lon), float(lat))
-                        if pol == "VV":
+                        if pol == reference_polarization:
                             points.append(point)
-                        geolocation_count += 1 if pol == "VV" else 0
+                        geolocation_count += 1 if pol == reference_polarization else 0
             footprint = _convex_hull(points)
             measurements = []
             for pol in sorted(by_pol):
@@ -257,15 +303,18 @@ def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
                            if match and entry.filename.lower().endswith(match.lower())]
                 measurement_meta: dict[str, Any] = {}
                 if entries:
-                    vsi_path = f"/vsizip/{source.as_posix()}/{entries[0].filename}"
+                    if source.is_dir():
+                        measurement_path = source.joinpath(*Path(entries[0].filename).parts[1:])
+                    else:
+                        measurement_path = f"/vsizip/{source.as_posix()}/{entries[0].filename}"
                     try:
-                        with rasterio.open(vsi_path) as dataset:
+                        with rasterio.open(measurement_path) as dataset:
                             measurement_meta = {"measurement_width": dataset.width, "measurement_height": dataset.height,
                                                 "measurement_bands": dataset.count, "measurement_dtype": dataset.dtypes[0],
                                                 "measurement_internal_crs": dataset.crs.to_string() if dataset.crs else None,
                                                 "measurement_internal_transform": list(dataset.transform)[:6] if dataset.crs else None}
                     except Exception as exc:
-                        raise ValueError(f"Unable to read {pol} measurement TIFF metadata from SAFE ZIP: {exc}") from exc
+                        raise ValueError(f"Unable to read {pol} measurement TIFF metadata from SAFE source: {exc}") from exc
                 measurements.append({"polarization": pol, "annotation_xml": by_pol[pol][1],
                                      "measurement_member": entries[0].filename if entries else None,
                                      "measurement_size_bytes": entries[0].file_size if entries else None,
@@ -273,19 +322,17 @@ def inspect_sentinel_scene(path: str | Path) -> SceneInfo:
                                      "product_pixel_value_type": _node_text(annotation, "pixelValueType"),
                                      **measurement_meta})
     except (OSError, zipfile.BadZipFile, ET.ParseError) as exc:
-        raise ValueError(f"Unable to inspect Sentinel-1 SAFE ZIP: {exc}") from exc
+        raise ValueError(f"Unable to inspect Sentinel-1 SAFE product: {exc}") from exc
     return SceneInfo(str(source), source.stem.removesuffix(".SAFE"), source.name.split("_")[0].upper(),
                      tuple(manifest_footprint), tuple(footprint), geolocation_count,
                      tuple(sorted(by_pol)), tuple(measurements), dims, tuple(quicklook_corners), quicklook_png)
 
 
 def _utm_crs(longitude: float, latitude: float) -> CRS:
-    if not math.isfinite(longitude) or not math.isfinite(latitude) or not (-180 <= longitude <= 180 and -90 <= latitude <= 90):
-        raise ValueError("ROI centre must be finite WGS84 longitude/latitude within geographic bounds")
-    if abs(latitude) >= 84:
-        raise ValueError("The automatic UTM projection is not valid at latitudes 84°N and above or 80°S and below")
-    zone = min(60, max(1, int(math.floor((longitude + 180) / 6)) + 1))
-    return CRS.from_epsg((32600 if latitude >= 0 else 32700) + zone)
+    try:
+        return local_utm_crs(longitude, latitude)
+    except ValueError as exc:
+        raise ValueError(f"ROI centre cannot use automatic local UTM: {exc}") from exc
 
 
 def _transform_ring(ring: Sequence[tuple[float, float]], transformer: Transformer) -> list[tuple[float, float]]:
@@ -433,12 +480,15 @@ def write_scene_footprint_report(scene: SceneInfo, output_dir: str | Path) -> di
     scene_ring.append(scene_ring[0])
     manifest_ring = list(scene.manifest_footprint_wgs84)
     manifest_ring.append(manifest_ring[0])
-    report_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32644", always_xy=True)
+    center_lon, center_lat = geographic_center(scene.footprint_wgs84)
+    fit_area_crs = local_utm_crs(center_lon, center_lat)
+    fit_area_crs_name = fit_area_crs.to_string()
+    report_transformer = Transformer.from_crs("EPSG:4326", fit_area_crs, always_xy=True)
     scene_projected = _transform_ring(scene.footprint_wgs84, report_transformer)
     manifest_projected = _transform_ring(scene.manifest_footprint_wgs84, report_transformer)
     scene_projected = _clip_convex(scene_projected, manifest_projected)
     feasible_projected = _inset_convex(scene_projected, ROI_HALF_M)
-    feasible_wgs84 = _transform_ring(feasible_projected, Transformer.from_crs("EPSG:32644", "EPSG:4326", always_xy=True)) if feasible_projected else []
+    feasible_wgs84 = _transform_ring(feasible_projected, Transformer.from_crs(fit_area_crs, "EPSG:4326", always_xy=True)) if feasible_projected else []
     west, south, east, north = scene.bounds
     fit_bounds = _bounds(feasible_wgs84) if feasible_wgs84 else None
     metadata = {
@@ -449,7 +499,7 @@ def write_scene_footprint_report(scene: SceneInfo, output_dir: str | Path) -> di
         "geolocation_bounds_wgs84": {"west": west, "south": south, "east": east, "north": north},
         "polarizations": list(scene.polarizations), "measurements": list(scene.measurements),
         "safe_quicklook_geolocation_corners_wgs84": [list(p) for p in scene.quicklook_corners_wgs84],
-        "fit_area_crs": "EPSG:32644", "fit_area_definition": "Scene footprint inset by 25 km; centers whose axis-aligned 50 km square can fit entirely inside the footprint",
+        "fit_area_crs": fit_area_crs_name, "fit_area_definition": "Scene footprint inset by 25 km in the local UTM zone at the geolocation-footprint centre; centers whose axis-aligned 50 km square can fit entirely inside the footprint",
         "roi_center_fit_area_wgs84": feasible_wgs84, "roi_size_m": ROI_SIZE_M,
         "roi_center_fit_area_bounds_wgs84_approximate": ({"west": fit_bounds[0], "south": fit_bounds[1],
             "east": fit_bounds[2], "north": fit_bounds[3]} if fit_bounds else None),
@@ -457,7 +507,7 @@ def write_scene_footprint_report(scene: SceneInfo, output_dir: str | Path) -> di
     (out / "scene_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     features = [{"type": "Feature", "properties": {"name": "Sentinel-1D SAFE manifest footprint", "geometry_source": "manifest.safe"},
                  "geometry": {"type": "Polygon", "coordinates": [manifest_ring]},
-                 }, {"type": "Feature", "properties": {"name": "50 km ROI centre fit area", "crs_used_for_inset": "EPSG:32644"},
+                 }, {"type": "Feature", "properties": {"name": "50 km ROI centre fit area", "crs_used_for_inset": fit_area_crs_name},
                  "geometry": {"type": "Polygon", "coordinates": [[*feasible_wgs84, feasible_wgs84[0]]] if feasible_wgs84 else None}}]
     (out / "scene_footprint.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}, indent=2) + "\n", encoding="utf-8")
     svg = _footprint_svg(scene_ring, feasible_wgs84)
@@ -480,7 +530,7 @@ def write_scene_footprint_report(scene: SceneInfo, output_dir: str | Path) -> di
               f"- Footprint: SAFE manifest quadrilateral and convex hull of {scene.geolocation_point_count} VV geolocation tie points.",
               f"- Source geometry: SAR range/azimuth grid geolocated by WGS84 tie points; no projected source CRS is stored for the GRD measurements.",
               f"- Available measurements: {', '.join(scene.polarizations)}. Metadata: `scene_metadata.json`.",
-              f"- A 50 km × 50 km square fits at every centre in the shaded inset area of `scene_footprint_preview.png` (EPSG:32644). {fit_summary} The inset is the footprint contracted by 25 km, not a selected ROI.",
+              f"- A 50 km × 50 km square fits at every centre in the shaded inset area of `scene_footprint_preview.png` ({fit_area_crs_name}). {fit_summary} The inset is the footprint contracted by 25 km, not a selected ROI.",
               "- The SAFE quick-look shows the coastal/ocean portion at the scene's eastern side, adjoining the southeast India coast and Bay of Bengal; the green inset shows where any full 50 km square can fit. It is possible for the coast-crossing band and inset to overlap, but the actual ROI still needs full-geometry validation.",
               f"- The source measurement grids are {scene.image_dimensions.get('VV', (0, 0))[0]:,} × {scene.image_dimensions.get('VV', (0, 0))[1]:,} samples per polarization; {full_pixels_per_polarization:,} per polarization, both VV and VH available.",
               f"- A 50 km × 50 km ROI at 10 m is about 5,000 × 5,000 = {roi_pixels:,} pixels per polarization ({2 * roi_pixels:,} for VV+VH), approximately {100 * roi_sample_ratio:.1f}% of the two full measurement grids. This is a pixel-count estimate; terrain-correction alignment may change dimensions slightly.",

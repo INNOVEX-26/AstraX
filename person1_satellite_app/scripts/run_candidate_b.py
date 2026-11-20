@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import argparse
 from pathlib import Path
 
-from pyproj import CRS, Transformer
+from pyproj import Transformer
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "person1_satellite_app"
@@ -31,7 +31,6 @@ SOURCE = ROOT / "data/satellite/raw/sentinel_scene/S1D_IW_GRDH_1SDV_20261028T003
 OUT = APP / "outputs/roi_products/candidate_B"
 GPT = Path(r"C:\Program Files\esa-snap\bin\gpt.exe")
 CENTER = (80.450000, 13.400000)
-CRS = "EPSG:32644"
 SIZE_M = 50_000.0
 RESOLUTION_M = 10.0
 MARGIN_M = 12_500.0
@@ -60,13 +59,14 @@ def main() -> int:
 
     scene = inspect_sentinel_scene(SOURCE)
     plan = plan_roi(scene, center=CENTER)
-    if plan.projected_crs != CRS or plan.width_m != SIZE_M or plan.height_m != SIZE_M:
-        raise RuntimeError("Candidate B planner output differs from the approved CRS or dimensions")
+    crs = plan.projected_crs
+    if plan.width_m != SIZE_M or plan.height_m != SIZE_M:
+        raise RuntimeError("Candidate B planner output differs from the approved ROI dimensions")
     if not {"VV", "VH"}.issubset(scene.polarizations):
         raise RuntimeError(f"Required VV/VH bands are missing: {scene.polarizations}")
 
-    to_projected = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
-    to_wgs84 = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
+    to_projected = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    to_wgs84 = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
     footprint = _transform_ring(scene.footprint_wgs84, to_projected)
     manifest = _transform_ring(scene.manifest_footprint_wgs84, to_projected)
     footprint = _clip_convex(footprint, manifest)
@@ -117,7 +117,7 @@ def main() -> int:
         graph_path = OUT / f"candidate_B_execution_snap_graph_{run_index:02d}.xml"
     tree = build_grd_preprocessing_graph(
         SOURCE, raster, polarizations=("VV", "VH"), resolution_m=RESOLUTION_M,
-        target_crs=CRS, roi_wkt=final_wkt, roi_early_wkt=processing_wkt,
+        target_crs=crs, roi_wkt=final_wkt, roi_early_wkt=processing_wkt,
     )
     if phase == "preflight":
         ET.indent(tree, space="  ")
@@ -136,7 +136,7 @@ def main() -> int:
         raise RuntimeError(f"SNAP graph is missing nodes: {sorted(required_nodes - nodes.keys())}")
     if parameter("Calibration", "selectedPolarisations") != "VV,VH":
         raise RuntimeError("Graph does not calibrate both VV and VH")
-    if parameter("Terrain-Correction", "mapProjection") != CRS or float(parameter("Terrain-Correction", "pixelSpacingInMeter")) != RESOLUTION_M:
+    if parameter("Terrain-Correction", "mapProjection") != crs or float(parameter("Terrain-Correction", "pixelSpacingInMeter")) != RESOLUTION_M:
         raise RuntimeError("Terrain correction does not match the selected CRS/resolution")
     if parameter("Write", "formatName") != "GeoTIFF-BigTIFF":
         raise RuntimeError("BigTIFF output is not enabled")
@@ -153,7 +153,7 @@ def main() -> int:
     config = {
         "candidate": "B", "input_zip": str(SOURCE.resolve()),
         "center_lon_lat": list(CENTER), "dimensions_m": {"width": SIZE_M, "height": SIZE_M},
-        "projected_crs": CRS, "resolution_m": RESOLUTION_M,
+        "projected_crs": crs, "resolution_m": RESOLUTION_M,
         "polarizations": ["VV", "VH"], "roi_geojson": "roi.geojson",
         "output_raster": str(raster.resolve()), "graph_path": str(preflight_graph_path.resolve()),
     }
@@ -170,7 +170,7 @@ def main() -> int:
     corners = _transform_ring(roi_projected, to_wgs84)
     preflight = {
         "status": "PASSED", "candidate": "B", "source_zip": str(SOURCE.resolve()),
-        "roi": {"center_lon_lat": list(CENTER), "crs": CRS,
+        "roi": {"center_lon_lat": list(CENTER), "crs": crs,
                 "width_m": plan.width_m, "height_m": plan.height_m, "area_m2": roi_area,
                 "corners_wgs84_sw_se_ne_nw": [list(point) for point in corners],
                 "intersection_area_m2": roi_intersection,
@@ -183,7 +183,7 @@ def main() -> int:
         "graph": {"path": str(graph_path.resolve()), "verified": True,
                   "orbit_correction": True, "thermal_noise_removal": True,
                   "border_noise_removal": True, "calibration": "Sigma0 VV,VH linear",
-                  "terrain_correction_crs": CRS, "pixel_spacing_m": RESOLUTION_M,
+                   "terrain_correction_crs": crs, "pixel_spacing_m": RESOLUTION_M,
                   "intermediate_subset_after": "Apply-Orbit-File",
                   "final_subset_matches_roi": True, "output_format": "GeoTIFF-BigTIFF"},
     }
@@ -191,14 +191,14 @@ def main() -> int:
     (OUT / "preflight_report.md").write_text(
         "# Candidate B preflight report\n\n"
         f"- Status: **PASSED**\n- ROI centre: {CENTER[0]:.6f}, {CENTER[1]:.6f}\n"
-        f"- Dimensions: {plan.width_m:.1f} m × {plan.height_m:.1f} m\n- CRS: {CRS}\n"
+        f"- Dimensions: {plan.width_m:.1f} m × {plan.height_m:.1f} m\n- CRS: {crs}\n"
         f"- Source polarizations: {', '.join(scene.polarizations)}\n"
         f"- Full 12.5 km processing margin fits: {buffer_fits}\n"
         f"- Largest full symmetric safe margin: {safe_margin:.3f} m\n"
         f"- Intermediate window mode: {preflight['processing_window']['mode']}\n"
         f"- Conservative-footprint containment: {roi_intersection / roi_area:.10%}\n"
         "- SNAP graph checks: orbit correction, thermal/border noise removal, Sigma0 VV/VH calibration, "
-        "EPSG:32644 terrain correction at 10 m, intermediate subset after orbit correction, exact final ROI subset, BigTIFF.\n\n"
+        f"{crs} terrain correction at 10 m, intermediate subset after orbit correction, exact final ROI subset, BigTIFF.\n\n"
         "## WGS84 ROI corners (SW, SE, NE, NW)\n\n"
         + "\n".join(f"- {name}: {point[0]:.10f}, {point[1]:.10f}" for name, point in zip(("SW", "SE", "NE", "NW"), corners))
         + "\n", encoding="utf-8")
@@ -215,7 +215,7 @@ def main() -> int:
     try:
         result = run_snap_preprocessing(
             SOURCE, raster, gpt_path=GPT, graph_path=graph_path,
-            polarizations=("VV", "VH"), resolution_m=RESOLUTION_M, target_crs=CRS,
+            polarizations=("VV", "VH"), resolution_m=RESOLUTION_M, target_crs=crs,
             timeout_seconds=7200, roi_wkt=final_wkt, roi_early_wkt=processing_wkt,
         )
         duration = time.monotonic() - started

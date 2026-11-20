@@ -15,6 +15,7 @@ from .review import review_report, create_review_overlay
 from .scene_validation import validate_scene, save_scene_validation_report
 from .catalogue import search_scenes, interactive_download
 from .roi import inspect_sentinel_scene, plan_roi, run_roi_preprocessing, write_scene_footprint_report
+from .polarization import compare_polarization_candidates
 
 
 def _write_json(data: dict, path: Path | None) -> None:
@@ -58,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     process.add_argument("--gpt", type=Path, help="Full path to SNAP gpt.exe; optional if gpt is on PATH")
     process.add_argument("--polarizations", default="VV,VH", help="Comma-separated list: VV,VH or another available polarization")
     process.add_argument("--resolution-m", type=float, default=20.0)
-    process.add_argument("--target-crs", default="EPSG:32644", help="Default EPSG:32644 is UTM 44N for the Chennai area")
+    process.add_argument("--target-crs", default=None, help="Projected CRS authority code; defaults to local UTM derived from SAFE scene geolocation")
     process.add_argument("--timeout-seconds", type=int, default=7200)
     process.add_argument("--snap-config", type=Path, help="TOML resource settings; defaults to [tool.astrax.snap] in pyproject.toml")
     process.add_argument("--parallelism", type=int, help="Override SNAP GPT parallelism for this run")
@@ -106,6 +107,14 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--output", type=Path, default=Path("outputs/integration/detection_batch.json"))
     export.add_argument("--scene-metadata", type=Path, help="Optional JSON metadata overrides")
     export.add_argument("--provenance", choices=["REAL", "SYNTHETIC", "UNKNOWN"], default="UNKNOWN")
+    export.add_argument("--evidence-dir", type=Path, default=Path("outputs/review/crops"),
+                        help="Directory containing PNG review crops; NPY numerical crops are never uploaded")
+
+    compare_pol = subparsers.add_parser("compare-polarizations", help="Associate VV and VH reports without mutating source candidates")
+    compare_pol.add_argument("--vv-report", type=Path, required=True)
+    compare_pol.add_argument("--vh-report", type=Path, required=True)
+    compare_pol.add_argument("--output", type=Path, default=Path("outputs/polarization/vv_vh_associations.json"))
+    compare_pol.add_argument("--association-distance-m", type=float, default=100.0)
 
     send = subparsers.add_parser("send-batch", help="POST a batch to the local backend; queues locally if unavailable")
     send.add_argument("--input", type=Path, required=True)
@@ -237,9 +246,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "export-batch":
             report = json.loads(args.input.read_text(encoding="utf-8"))
             metadata = json.loads(args.scene_metadata.read_text(encoding="utf-8")) if args.scene_metadata else None
-            batch = export_batch(report, args.output, metadata, args.provenance)
+            batch = export_batch(report, args.output, metadata, args.provenance, args.evidence_dir)
             print(json.dumps({"status": "completed", "batch_id": batch["batch_id"],
                              "detection_count": len(batch["detections"]), "output": str(args.output)}, indent=2))
+            return 0
+
+        if args.command == "compare-polarizations":
+            vv = json.loads(args.vv_report.read_text(encoding="utf-8"))
+            vh = json.loads(args.vh_report.read_text(encoding="utf-8"))
+            result = compare_polarization_candidates(
+                vv.get("detections", []), vh.get("detections", []), args.association_distance_m,
+            )
+            result["source_reports"] = {"vv": args.vv_report.name, "vh": args.vh_report.name}
+            _write_json(result, args.output)
             return 0
 
         if args.command == "send-batch":

@@ -26,10 +26,11 @@ def test_export_contract(tmp_path):
     assert b['schema_version']=='1.0'
     assert b['scene']['data_provenance']=='SYNTHETIC'
     assert b['scene']['footprint_bbox']['min_longitude']==80
-    assert b['detections'][0]['cfar_confirmed'] is True
+    assert b['detections'][0]['cfar_confirmed'] is False
     assert b['detections'][0]['geolocation_quality']=='UNKNOWN'
-    assert b['detections'][1]['geolocation_quality']=='UNKNOWN'
-    assert b['detections'][1]['latitude'] is None
+    assert b['detections'][0]['source_detection_id']=='DET-000001'
+    assert b['detections'][0]['detection_id']=='S1A_TEST:DET-000001'
+    assert b['skipped_detections']==[{'source_detection_id':'DET-000002','reason':'missing_or_invalid_geographic_coordinates'}]
     assert json.loads(out.read_text())==b
 
 
@@ -54,7 +55,8 @@ def test_export_carries_detection_footprint_and_keeps_legacy_fields(tmp_path):
     assert detection['footprint_geojson'] == polygon
     assert detection['latitude'] == 12.2 and detection['longitude'] == 80.4
     assert detection['bbox_pixels'] == [10, 20, 30, 40]
-    assert 'footprint_geojson' not in batch['detections'][1]
+    assert len(batch['detections']) == 1
+    assert batch['skipped_detections'][0]['source_detection_id'] == 'DET-000002'
 
 
 def test_export_does_not_invent_scene_metadata(tmp_path):
@@ -89,7 +91,7 @@ def test_raster_metadata_failure_logs_context_and_preserves_fallback(tmp_path, c
     with patch.object(rasterio, 'open', side_effect=RuntimeError('token=secret-value')):
         batch = export_batch(sample_report() | {'input': str(raster)}, tmp_path / 'fallback.json')
     assert batch['scene']['footprint_bbox'] is None
-    assert batch['scene']['crs'] == 'EPSG:4326'
+    assert batch['scene']['crs'] is None
     assert 'broken_scene.tif' in caplog.text
     assert 'RuntimeError' in caplog.text
     assert 'secret-value' not in caplog.text
@@ -106,7 +108,7 @@ def test_offline_send_queues(tmp_path):
     with patch('urllib.request.urlopen', side_effect=urllib.error.URLError('offline')):
         result=send_batch(source,'http://localhost:8000',0.1,tmp_path/'pending')
     assert result['status']=='queued_local'
-    assert Path(result['pending_file']).read_text()==source.read_text()
+    assert json.loads(Path(result['pending_file']).read_text()) == json.loads(source.read_text())
 
 
 def test_retry_pending_removes_sent(tmp_path):
@@ -121,3 +123,64 @@ def test_retry_pending_removes_sent(tmp_path):
     assert result['attempted']==1
     assert result['results'][0]['status']=='sent'
     assert not f.exists()
+
+
+def test_send_uploads_png_evidence_then_submits_idempotent_batch(tmp_path):
+    evidence = tmp_path / 'DET-000001.png'
+    evidence.write_bytes(b'\x89PNG\r\n\x1a\nsynthetic-png')
+    report = sample_report()
+    report['detections'][0]['evidence_png_path'] = str(evidence)
+    batch_path = tmp_path / 'batch.json'
+    export_batch(report, batch_path, {'scene_id': 'S1A_TEST', 'data_provenance': 'SYNTHETIC'},
+                 evidence_dir=tmp_path)
+
+    requests = []
+
+    class FakeResponse:
+        status = 200
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *args): return None
+        def read(self): return self.body
+
+    def open_request(request, timeout):
+        requests.append(request)
+        if request.full_url.endswith('/api/v1/evidence'):
+            assert request.get_header('Content-type').startswith('multipart/form-data')
+            return FakeResponse(b'{"evidence_id":"evi-123"}')
+        assert request.full_url.endswith('/api/v1/detections/bulk')
+        return FakeResponse(b'{"accepted":1}')
+
+    with patch('urllib.request.urlopen', side_effect=open_request):
+        result = send_batch(batch_path, 'http://localhost:8000', pending_dir=tmp_path / 'pending')
+
+    assert result['status'] == 'sent'
+    assert len(requests) == 2
+    saved = json.loads(batch_path.read_text())
+    assert saved['detections'][0]['evidence_id'] == 'evi-123'
+
+
+def test_batch_failure_retains_uploaded_evidence_id_for_retry(tmp_path):
+    evidence = tmp_path / 'DET-000001.png'
+    evidence.write_bytes(b'\x89PNG\r\n\x1a\nsynthetic-png')
+    report = sample_report()
+    report['detections'][0]['evidence_png_path'] = str(evidence)
+    batch_path = tmp_path / 'batch.json'
+    export_batch(report, batch_path, {'scene_id': 'S1A_TEST', 'data_provenance': 'SYNTHETIC'},
+                 evidence_dir=tmp_path)
+
+    class FakeResponse:
+        status = 200
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *args): return None
+        def read(self): return self.body
+
+    responses = [FakeResponse(b'{"evidence_id":"evi-123"}'), urllib.error.URLError('offline')]
+    with patch('urllib.request.urlopen', side_effect=responses):
+        result = send_batch(batch_path, 'http://localhost:8000', pending_dir=tmp_path / 'pending')
+
+    assert result['status'] == 'queued_local'
+    queued = json.loads(Path(result['pending_file']).read_text())
+    assert queued['detections'][0]['evidence_id'] == 'evi-123'
+    assert Path(result['pending_file']).with_suffix('.json.evidence').exists()
