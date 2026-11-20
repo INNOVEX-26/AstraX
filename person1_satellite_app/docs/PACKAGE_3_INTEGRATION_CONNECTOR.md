@@ -9,8 +9,9 @@
 - Leaves acquisition time and scene footprint unset if not supplied; it does not invent them.
 - Maps geolocation quality to `GOOD` only when coordinates and CRS are present and coordinates are valid; otherwise `UNKNOWN`/`POOR`.
 - Sends JSON to `POST /api/v1/detections/bulk`.
-- If the backend is unreachable or times out, writes the exact request into a local pending queue.
-- Retries queued JSON and deletes the queue copy only after a successful HTTP response.
+- Network failures, timeouts, HTTP 408/429 and HTTP 5xx responses retain the exact request in a local pending queue for a later attempt.
+- HTTP 400/401/403/404 responses are retained for diagnosis with `failed_http` status and are not classified as transient retries.
+- A queued file is removed only after a successful HTTP response. This client has no configured retry-count limit or idempotency contract; uncertain outcomes can cause duplicate submissions.
 
 ## Export
 
@@ -61,7 +62,7 @@ python -m person1_app retry-pending
 ## Limitations
 
 - This does not upload evidence crops; `evidence_id` remains `null`.
-- The connector assumes the backend route from `SHARED_INTEGRATION_CONTRACT.md`.
+- The connector posts to `POST /api/v1/detections/bulk` using schema version 1.0. Confirm field validation and response expectations with the backend service; this repository does not verify a live backend contract.
 - No AIS status, risk score, or vessel identity is computed by Person 1.
 - CFAR detections are candidates, not confirmed ships.
 - The batch provenance is only as accurate as the metadata supplied by the operator.

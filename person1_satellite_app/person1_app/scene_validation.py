@@ -13,6 +13,8 @@ import rasterio
 from pyproj import CRS
 from rasterio.warp import transform_bounds
 
+from .snap import processing_receipt_path, snap_log_has_completion_marker, validate_processing_receipt
+
 _REQUIRED_SNAP_OPERATORS = {
     "Apply-Orbit-File",
     "ThermalNoiseRemoval",
@@ -128,6 +130,7 @@ def validate_scene(
     value_scale: str = "auto",
     snap_graph_path: str | Path | None = None,
     snap_log_path: str | Path | None = None,
+    snap_receipt_path: str | Path | None = None,
     max_nodata_percent: float = 95.0,
 ) -> dict[str, Any]:
     """Audit a processed SAR GeoTIFF and optional scene/SNAP metadata.
@@ -151,6 +154,34 @@ def validate_scene(
     errors: list[str] = []
     warnings: list[str] = []
     metadata_summary: dict[str, Any] = {}
+    snap_processing: dict[str, Any] | None = None
+
+    default_receipt = processing_receipt_path(source)
+    receipt_exists = Path(snap_receipt_path).expanduser().is_file() if snap_receipt_path else default_receipt.is_file()
+    if snap_receipt_path or receipt_exists:
+        try:
+            snap_processing = validate_processing_receipt(source, snap_receipt_path)
+            if snap_processing is None:
+                errors.append("SNAP processing completion receipt is missing")
+            else:
+                checks.append({
+                    "name": "snap_processing_completion", "status": "PASS",
+                    "detail": f"SNAP completed with return code 0 in {snap_processing.get('duration_seconds')} seconds",
+                })
+        except (OSError, RuntimeError, ValueError) as exc:
+            errors.append(f"SNAP processing completion validation failed: {exc}")
+    elif snap_log_path:
+        log_candidate = Path(snap_log_path).expanduser().resolve()
+        if not log_candidate.is_file():
+            errors.append("SNAP execution log is missing; processing completion cannot be established")
+        elif not snap_log_has_completion_marker(log_candidate):
+            errors.append("SNAP execution log is incomplete; its completion marker is missing")
+        else:
+            warnings.append("SNAP log has a completion marker, but no receipt records its subprocess return code")
+    elif snap_graph_path:
+        warnings.append("SNAP graph was supplied without a completion receipt or execution log")
+    else:
+        warnings.append("No SNAP completion receipt supplied; this raster's SNAP execution state is unknown")
 
     provenance = str(metadata.get("data_provenance", "UNKNOWN")).upper()
     if provenance not in {"REAL", "SYNTHETIC", "UNKNOWN"}:
@@ -412,12 +443,13 @@ def validate_scene(
         "raster": raster_summary,
         "snap_graph": snap_graph,
         "snap_log": snap_log,
+        "snap_processing": snap_processing,
         "checks": checks,
         "warnings": warnings,
         "errors": errors,
         "limitations": [
-            "This report audits raster readability, georeferencing, sampled values and supplied metadata only.",
-            "It does not prove that the input is authentic Sentinel-1 data or that SNAP processing was correctly applied.",
+            "A completed AstraX SNAP receipt proves a zero exit code, completion marker and full block-wise raster read; it does not authenticate the source SAFE.",
+            "Without a receipt, graph/log evidence cannot establish the SNAP subprocess return code.",
             "It does not distinguish ocean from land or quantify coastline clutter without a validated mask/reference layer.",
             "It does not confirm any vessel candidate, identity, AIS status or model accuracy.",
             "Use original SAFE metadata, SNAP logs, a visual review and independent geographic checks before making real-scene claims.",

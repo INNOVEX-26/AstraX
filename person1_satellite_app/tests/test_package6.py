@@ -93,6 +93,51 @@ def test_search_scenes_follows_pagination_until_limit():
     assert [item["id"] for item in report["products"]] == [product_a["Id"], product_b["Id"]]
 
 
+def test_search_single_page_and_empty_page_with_next_link():
+    product = {"Id": "one", "Name": "one"}
+    calls = []
+    def opener(request, timeout):
+        calls.append(request.full_url)
+        body = {"value": [product]} if len(calls) == 1 else {"value": [], "@odata.nextLink": "?page=3"}
+        return _JsonResponse(body)
+    report = catalogue.search_scenes((80,13,81,14), "2026-11-01", "2026-11-02", limit=1, opener=opener)
+    assert report["result_count"] == report["pages_read"] == 1
+
+
+class _JsonResponse:
+    def __init__(self, body): self.body = json.dumps(body).encode()
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def read(self): return self.body
+
+
+@pytest.mark.parametrize("link", [
+    "https://evil.example/odata/v1/Products", "http://catalogue.dataspace.copernicus.eu/odata/v1/Products",
+])
+def test_search_rejects_unsafe_next_link(link):
+    def opener(request, timeout): return _JsonResponse({"value": [], "@OData.nextLink": link})
+    with pytest.raises(RuntimeError, match="unexpected scheme or host"):
+        catalogue.search_scenes((80,13,81,14), "2026-11-01", "2026-11-02", opener=opener)
+
+
+def test_search_rejects_repeated_next_link():
+    link = catalogue.CATALOGUE_PRODUCTS_URL + "?page=2"
+    def opener(request, timeout): return _JsonResponse({"value": [], "@OData.nextLink": link})
+    with pytest.raises(RuntimeError, match="repeated"):
+        catalogue.search_scenes((80,13,81,14), "2026-11-01", "2026-11-02", opener=opener)
+
+
+def test_search_enforces_maximum_pages(monkeypatch):
+    monkeypatch.setattr(catalogue, "MAX_CATALOGUE_PAGES", 2)
+    count = 0
+    def opener(request, timeout):
+        nonlocal count
+        count += 1
+        return _JsonResponse({"value": [], "@OData.nextLink": f"?page={count + 1}"})
+    with pytest.raises(RuntimeError, match="page safety limit"):
+        catalogue.search_scenes((80,13,81,14), "2026-11-01", "2026-11-02", opener=opener)
+
+
 @pytest.mark.parametrize(
     "bbox,start,end",
     [

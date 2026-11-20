@@ -1,0 +1,234 @@
+{
+  "type": "FeatureCollection",
+  "name": "Sentinel-1D 50 km ROI candidates",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "candidate": "A",
+        "center_wgs84": {
+          "longitude": 80.35,
+          "latitude": 13.05
+        },
+        "projected_crs": "EPSG:32644",
+        "dimensions_m": {
+          "width": 50000.0,
+          "height": 50000.0
+        },
+        "area_m2": 2500000000.0,
+        "corner_order": [
+          "SW",
+          "SE",
+          "NE",
+          "NW"
+        ],
+        "corners_wgs84": [
+          [
+            80.12022815896557,
+            12.823276041466109
+          ],
+          [
+            80.58095313606796,
+            12.824413476114065
+          ],
+          [
+            80.58019081459138,
+            13.276535352136268
+          ],
+          [
+            80.11862789105211,
+            13.27535642569066
+          ]
+        ],
+        "scene_intersection_fraction": 1.0,
+        "scene_intersection_area_m2": 2500000000.0,
+        "coast_distance_center_km_approx": 6.80264029109419,
+        "coast_distance_basis": "Nearest Natural Earth 1:10m coastline segment to ROI centre in projected CRS",
+        "land_fraction_percent_approx": 37.55,
+        "ocean_fraction_percent_approx": 62.45,
+        "surface_classification": "predominantly ocean",
+        "surface_fraction_basis": "100 x 100 regular sample at 500 m spacing against Natural Earth 10m land polygons",
+        "coastline_dataset": "Natural Earth ne_10m_coastline 5.0.0-pre9; ne_10m_land v5.1.1"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.12022815896557,
+              12.823276041466109
+            ],
+            [
+              80.58095313606796,
+              12.824413476114065
+            ],
+            [
+              80.58019081459138,
+              13.276535352136268
+            ],
+            [
+              80.11862789105211,
+              13.27535642569066
+            ],
+            [
+              80.12022815896557,
+              12.823276041466109
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "candidate": "B",
+        "center_wgs84": {
+          "longitude": 80.45,
+          "latitude": 13.4
+        },
+        "projected_crs": "EPSG:32644",
+        "dimensions_m": {
+          "width": 50000.0,
+          "height": 50000.0
+        },
+        "area_m2": 2499999999.999878,
+        "corner_order": [
+          "SW",
+          "SE",
+          "NE",
+          "NW"
+        ],
+        "corners_wgs84": [
+          [
+            80.21982394024602,
+            13.173349775632698
+          ],
+          [
+            80.68120341162559,
+            13.174337984314127
+          ],
+          [
+            80.6806073272946,
+            13.6264526395886
+          ],
+          [
+            80.21836532141475,
+            13.62542927538933
+          ]
+        ],
+        "scene_intersection_fraction": 1.0,
+        "scene_intersection_area_m2": 2499999999.999878,
+        "coast_distance_center_km_approx": 11.793979436858343,
+        "coast_distance_basis": "Nearest Natural Earth 1:10m coastline segment to ROI centre in projected CRS",
+        "land_fraction_percent_approx": 16.84,
+        "ocean_fraction_percent_approx": 83.16,
+        "surface_classification": "predominantly ocean",
+        "surface_fraction_basis": "100 x 100 regular sample at 500 m spacing against Natural Earth 10m land polygons",
+        "coastline_dataset": "Natural Earth ne_10m_coastline 5.0.0-pre9; ne_10m_land v5.1.1"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.21982394024602,
+              13.173349775632698
+            ],
+            [
+              80.68120341162559,
+              13.174337984314127
+            ],
+            [
+              80.6806073272946,
+              13.6264526395886
+            ],
+            [
+              80.21836532141475,
+              13.62542927538933
+            ],
+            [
+              80.21982394024602,
+              13.173349775632698
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "candidate": "C",
+        "center_wgs84": {
+          "longitude": 80.55,
+          "latitude": 13.65
+        },
+        "projected_crs": "EPSG:32644",
+        "dimensions_m": {
+          "width": 50000.0,
+          "height": 50000.0
+        },
+        "area_m2": 2500000000.000122,
+        "corner_order": [
+          "SW",
+          "SE",
+          "NE",
+          "NW"
+        ],
+        "corners_wgs84": [
+          [
+            80.31949861892272,
+            13.423431059291497
+          ],
+          [
+            80.78135822613349,
+            13.42425463110403
+          ],
+          [
+            80.78094148701652,
+            13.876364013390294
+          ],
+          [
+            80.31820166840744,
+            13.875511649696383
+          ]
+        ],
+        "scene_intersection_fraction": 1.0,
+        "scene_intersection_area_m2": 2500000000.000122,
+        "coast_distance_center_km_approx": 31.408508037250837,
+        "coast_distance_basis": "Nearest Natural Earth 1:10m coastline segment to ROI centre in projected CRS",
+        "land_fraction_percent_approx": 0.02,
+        "ocean_fraction_percent_approx": 99.98,
+        "surface_classification": "predominantly ocean",
+        "surface_fraction_basis": "100 x 100 regular sample at 500 m spacing against Natural Earth 10m land polygons",
+        "coastline_dataset": "Natural Earth ne_10m_coastline 5.0.0-pre9; ne_10m_land v5.1.1"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.31949861892272,
+              13.423431059291497
+            ],
+            [
+              80.78135822613349,
+              13.42425463110403
+            ],
+            [
+              80.78094148701652,
+              13.876364013390294
+            ],
+            [
+              80.31820166840744,
+              13.875511649696383
+            ],
+            [
+              80.31949861892272,
+              13.423431059291497
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

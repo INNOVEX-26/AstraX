@@ -9,6 +9,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform_bounds
 
 from person1_app.scene_validation import validate_scene, save_scene_validation_report
+from person1_app.snap import processing_receipt_path
 
 
 def _write_tif(path: Path, *, crs="EPSG:32644", dtype="float32", all_nodata=False):
@@ -64,7 +65,7 @@ def test_real_scene_metadata_and_snap_graph_audit(tmp_path):
     graph = tmp_path / "snap_graph.xml"
     _write_graph(graph, raster)
     log = tmp_path / "snap.log"
-    log.write_text("SNAP GPT execution transcript placeholder", encoding="utf-8")
+    log.write_text("Executing processing graph\n....90% done.\n", encoding="utf-8")
     before = raster.read_bytes()
 
     report = validate_scene(
@@ -121,3 +122,33 @@ def test_integer_raster_is_handled(tmp_path):
     _write_tif(raster, dtype="uint16")
     report = validate_scene(raster, sample_size=64)
     assert report["raster"]["valid_sample_count"] > 0
+
+
+def test_failed_snap_receipt_rejects_readable_partial_raster(tmp_path):
+    raster = tmp_path / "partial.tif"
+    _write_tif(raster)
+    receipt = processing_receipt_path(raster)
+    receipt.write_text(json.dumps({
+        "schema_version": "1.0",
+        "completion_state": "FAILED",
+        "return_code": 1,
+        "output_path": str(raster.resolve()),
+    }), encoding="utf-8")
+
+    report = validate_scene(raster, sample_size=64)
+
+    assert report["status"] == "FAILED"
+    assert any("completion validation failed" in error for error in report["errors"])
+    assert any("not complete" in error for error in report["errors"])
+
+
+def test_incomplete_snap_log_is_rejected(tmp_path):
+    raster = tmp_path / "partial.tif"
+    _write_tif(raster)
+    log = tmp_path / "snap.log"
+    log.write_text("Executing processing graph\n....20%..\n", encoding="utf-8")
+
+    report = validate_scene(raster, sample_size=64, snap_log_path=log)
+
+    assert report["status"] == "FAILED"
+    assert any("log is incomplete" in error for error in report["errors"])

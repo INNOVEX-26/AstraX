@@ -15,6 +15,7 @@ class CFARConfig:
     max_pixels: int = 5000
     input_scale: str = "auto"  # auto, linear, db
     min_peak_to_background: float = 3.0
+    min_valid_training_fraction: float = 0.5
 
     def validate(self) -> None:
         if self.guard_radius < 0:
@@ -29,6 +30,8 @@ class CFARConfig:
             raise ValueError("input_scale must be auto, linear, or db")
         if self.min_peak_to_background <= 0:
             raise ValueError("min_peak_to_background must be positive")
+        if not 0 < self.min_valid_training_fraction <= 1:
+            raise ValueError("min_valid_training_fraction must be in (0, 1]")
 
 
 def _box_sum(image: np.ndarray, radius: int) -> np.ndarray:
@@ -80,9 +83,10 @@ def _connected_components(mask: np.ndarray) -> list[tuple[int, int, int, int, in
         return components
 
 
-def _to_linear(image: np.ndarray, scale: str) -> tuple[np.ndarray, str]:
-    arr = np.asarray(image, dtype=np.float64)
-    valid = np.isfinite(arr)
+def _to_linear(image: np.ndarray, scale: str) -> tuple[np.ndarray, np.ndarray, str]:
+    masked = np.ma.asarray(image, dtype=np.float64)
+    arr = np.asarray(masked.data, dtype=np.float64).copy()
+    valid = np.isfinite(arr) & ~np.ma.getmaskarray(masked)
     if not valid.any():
         raise ValueError("Image contains no finite pixels")
     chosen = scale
@@ -93,7 +97,7 @@ def _to_linear(image: np.ndarray, scale: str) -> tuple[np.ndarray, str]:
     else:
         arr = np.maximum(arr, 0.0)
     arr[~valid] = 0.0
-    return arr, chosen
+    return arr, valid, chosen
 
 
 def detect_cfar(image: np.ndarray, config: CFARConfig | None = None) -> list[dict]:
@@ -105,22 +109,27 @@ def detect_cfar(image: np.ndarray, config: CFARConfig | None = None) -> list[dic
     h, w = image.shape
     if min(h, w) < (2 * cfg.training_radius + 1):
         raise ValueError("Image/tile is smaller than the CFAR training window")
-    linear, scale_used = _to_linear(image, cfg.input_scale)
+    linear, source_valid, scale_used = _to_linear(image, cfg.input_scale)
     r = cfg.training_radius
     g = cfg.guard_radius
-    outer = _box_sum(linear, r)
-    inner = _box_sum(linear, g)
+    outer = _box_sum(linear * source_valid, r)
+    inner = _box_sum(linear * source_valid, g)
+    valid_outer = _box_sum(source_valid.astype(np.float64), r)
+    valid_inner = _box_sum(source_valid.astype(np.float64), g)
     outer_n = (2 * r + 1) ** 2
     inner_n = (2 * g + 1) ** 2
     training_n = outer_n - inner_n
     noise_sum = np.maximum(outer - inner, 0.0)
-    noise_mean = noise_sum / training_n
-    alpha = training_n * (cfg.probability_false_alarm ** (-1.0 / training_n) - 1.0)
+    valid_training = np.maximum(valid_outer - valid_inner, 0.0)
+    minimum_samples = max(1, int(np.ceil(training_n * cfg.min_valid_training_fraction)))
+    noise_mean = noise_sum / np.maximum(valid_training, 1.0)
+    sample_count = np.maximum(valid_training, 1.0)
+    alpha = sample_count * (cfg.probability_false_alarm ** (-1.0 / sample_count) - 1.0)
     threshold = noise_mean * alpha
     # Exclude image borders where the training ring is clipped.
     valid = np.zeros((h, w), dtype=bool)
     valid[r:h-r, r:w-r] = True
-    candidates = valid & np.isfinite(linear) & (linear > threshold)
+    candidates = valid & source_valid & (valid_training >= minimum_samples) & (linear > threshold)
     ratio = linear / np.maximum(noise_mean, np.finfo(float).eps)
     candidates &= ratio >= cfg.min_peak_to_background
     components = _connected_components(candidates)

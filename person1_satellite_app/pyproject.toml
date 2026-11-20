@@ -27,3 +27,15 @@ include = ["person1_app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.astrax.snap]
+java_heap_limit = "8G"
+parallelism = 2
+tile_cache = "256M"
+clear_cache = true
+
+[tool.astrax.roi]
+size_m = 50000
+resolution_m = 10
+polarizations = ["VV", "VH"]
+target_crs = "Automatic local UTM from the selected ROI"
