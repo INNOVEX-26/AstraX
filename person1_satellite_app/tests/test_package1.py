@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import signal
 import json
 import zipfile
 from pathlib import Path
@@ -179,7 +181,7 @@ class _FakeGptProcess:
         self.returncode = 130
 
     def terminate(self):
-        self.returncode = 1
+        self.returncode = -signal.SIGTERM
 
     def kill(self):
         self.returncode = 1
@@ -310,7 +312,8 @@ def test_snap_runner_records_interrupted_processing(tmp_path, monkeypatch):
         _run_fake_snap(tmp_path, monkeypatch, interrupt=True, log_text="....20%..\n")
     receipt = json.loads(processing_receipt_path(tmp_path / "processed.tif").read_text(encoding="utf-8"))
     assert receipt["completion_state"] == "INTERRUPTED"
-    assert receipt["return_code"] == 130
+    expected_return_code = 130 if os.name == "nt" else -signal.SIGTERM
+    assert receipt["return_code"] == expected_return_code
     assert receipt["finished_at_utc"]
     assert receipt["duration_seconds"] >= 0
 
