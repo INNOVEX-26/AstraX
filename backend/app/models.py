@@ -49,4 +49,14 @@ class Detection(Base):
     geolocation_quality: Mapped[str] = mapped_column(String)
     evidence_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
+    # --- filled in by the backend (never accepted from clients) ---
+    ais_status: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    ais_source: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    ais_data_provenance: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    nearest_ais_distance_km: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    nearest_ais_timestamp_utc: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    risk_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Step 5
+    risk_reasons: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # Step 5
+    review_label: Mapped[Optional[str]] = mapped_column(String, nullable=True)  # Step 5
+
     batch: Mapped["Batch"] = relationship(back_populates="detections")

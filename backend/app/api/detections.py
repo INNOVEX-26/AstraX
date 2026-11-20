@@ -1,6 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,8 @@ from app.db import get_db
 from app.errors import ApiError
 from app.models import Batch, Detection
 from app.schemas import BulkResponse, DetectionBatch, DetectionOut
+from app.services.ais_matcher import match_detection
+from app.services.ais_store import AisStore, get_ais_store
 
 router = APIRouter(prefix="/api/v1", tags=["detections"])
 
@@ -21,6 +24,10 @@ def _payload_hash(payload: DetectionBatch) -> str:
 
 def _utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc)  # DB stores naive UTC
+
+
+def _naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt else None
 
 
 def _to_out(batch: Batch, d: Detection) -> DetectionOut:
@@ -40,6 +47,16 @@ def _to_out(batch: Batch, d: Detection) -> DetectionOut:
         repeat_count=d.repeat_count,
         geolocation_quality=d.geolocation_quality,
         bbox_pixels=d.bbox_pixels,
+        ais_status=d.ais_status,
+        ais_source=d.ais_source,
+        ais_data_provenance=d.ais_data_provenance,
+        nearest_ais_distance_km=d.nearest_ais_distance_km,
+        nearest_ais_timestamp_utc=(
+            _utc(d.nearest_ais_timestamp_utc) if d.nearest_ais_timestamp_utc else None
+        ),
+        risk_score=d.risk_score,
+        risk_reasons=d.risk_reasons or [],
+        review_label=d.review_label,
     )
 
 
@@ -63,14 +80,19 @@ def _conflict(batch_id: str) -> ApiError:
 
 
 @router.post("/detections/bulk", response_model=BulkResponse)
-def ingest_bulk(payload: DetectionBatch, response: Response, db: Session = Depends(get_db)):
+def ingest_bulk(
+    payload: DetectionBatch,
+    response: Response,
+    db: Session = Depends(get_db),
+    ais_store: AisStore = Depends(get_ais_store),
+):
     body_hash = _payload_hash(payload)
 
     existing = db.get(Batch, payload.batch_id)
     if existing is not None:
         if existing.payload_hash != body_hash:
             raise _conflict(payload.batch_id)
-        return _build_response(existing, replay=True)  # retry: 200, nothing duplicated
+        return _build_response(existing, replay=True)  # retry: 200, stored results, nothing duplicated
 
     scene, det = payload.scene, payload.detector
     batch = Batch(
@@ -90,6 +112,8 @@ def ingest_bulk(payload: DetectionBatch, response: Response, db: Session = Depen
         received_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
     for d in payload.detections:
+        # The detection time is the scene acquisition time.
+        m = match_detection(d.latitude, d.longitude, scene.acquisition_time_utc, ais_store)
         batch.detections.append(
             Detection(
                 detection_id=d.detection_id,
@@ -102,6 +126,11 @@ def ingest_bulk(payload: DetectionBatch, response: Response, db: Session = Depen
                 repeat_count=d.repeat_count,
                 geolocation_quality=d.geolocation_quality,
                 evidence_id=d.evidence_id,
+                ais_status=m.status,
+                ais_source=m.ais_source,
+                ais_data_provenance=m.ais_data_provenance,
+                nearest_ais_distance_km=m.nearest_ais_distance_km,
+                nearest_ais_timestamp_utc=_naive_utc(m.nearest_ais_timestamp_utc),
             )
         )
     db.add(batch)

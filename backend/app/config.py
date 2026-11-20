@@ -19,3 +19,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./maritime.db")
 MAX_DETECTIONS_PER_BATCH = int(os.getenv("MAX_DETECTIONS_PER_BATCH", "5000"))
 AIS_CSV_PATH = _path_from_env("AIS_CSV_PATH", "data/sample_ais.csv")
 AIS_COVERAGE_PATH = _path_from_env("AIS_COVERAGE_PATH", "data/sample_ais_coverage.json")
+
+# Demo assumptions for AIS matching (documented in the README)
+MATCH_RADIUS_KM = float(os.getenv("MATCH_RADIUS_KM", "5"))
+MATCH_TIME_WINDOW_MIN = float(os.getenv("MATCH_TIME_WINDOW_MIN", "30"))
