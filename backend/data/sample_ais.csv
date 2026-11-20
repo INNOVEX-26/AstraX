@@ -1,0 +1,3 @@
+mmsi,timestamp_utc,latitude,longitude,sog_knots,cog_deg,source,is_synthetic
+999000001,2026-11-20T04:29:00Z,13.0505,80.3105,8.2,115,SYNTHETIC DEMO AIS,true
+999000002,2026-11-20T04:20:00Z,13.2000,80.5500,6.5,90,SYNTHETIC DEMO AIS,true

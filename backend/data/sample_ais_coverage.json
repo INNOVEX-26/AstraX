@@ -1,0 +1,14 @@
+{
+  "source_name": "SYNTHETIC DEMO AIS",
+  "data_provenance": "SYNTHETIC",
+  "coverage_declared": true,
+  "time_start_utc": "2026-11-20T04:00:00Z",
+  "time_end_utc": "2026-11-20T05:00:00Z",
+  "bbox": {
+    "min_longitude": 79.5,
+    "min_latitude": 12.5,
+    "max_longitude": 81.0,
+    "max_latitude": 13.5
+  },
+  "coverage_notes": "Synthetic test coverage only. This file does not describe actual AIS reception or real vessel traffic."
+}
