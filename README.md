@@ -1,45 +1,58 @@
-# AstraX
+# AstraX Maritime Intelligence
 
-AstraX is the INNOVEX '26 maritime satellite analysis project. The executable Python application currently lives in [`person1_satellite_app`](person1_satellite_app/README.md) and implements Packages 1–6: Sentinel-1 input handling and SNAP preprocessing, candidate detection, review outputs, scene readiness checks, backend batch export, and Copernicus catalogue access.
+AstraX is a modular research application for exploring Sentinel-1 SAR processing, vessel-candidate detection, AIS correlation, and human review. It keeps satellite observations separate from AIS reports. An AIS-unmatched result is a candidate for review; it does not establish a vessel's identity or legality.
 
-## Architecture and data flow
+The repository contains three working areas:
 
-```text
-Sentinel-1 SAFE / ZIP ──(optional ESA SNAP GPT)──> calibrated GeoTIFF
-                                                   │
-                         CFAR or optional YOLO <───┘
-                                  │ detection JSON + optional NPY crops
-                    ┌─────────────┴─────────────┐
-              review / overlay             API v1 export
-                                              │
-                                   optional HTTP backend
+- `person1_satellite_app/` identifies satellite inputs, prepares Sentinel-1 rasters with SNAP, runs CFAR or optional YOLO candidate detection, creates review overlays and PNG evidence, and exports API v1 batches.
+- `backend/` provides FastAPI ingestion and retrieval, SQLite persistence, coverage-aware AIS matching, review-priority scoring, and controlled evidence storage.
+- `frontend/` provides the existing React/Leaflet dashboard with isolated DEMO and LIVE modes.
 
-Copernicus catalogue search ──> product metadata ──> optional ZIP download
+All demo data is marked `SYNTHETIC`. The application does not claim that a bright SAR return is a ship or that declared AIS coverage guarantees radio reception.
+
+## Start the application locally
+
+Use Python 3.11 and Node.js 22.12 or later. Run the backend and frontend in separate terminals.
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+uvicorn app.main:app --reload --env-file .env
 ```
 
-Modules are grouped by function: `ingest`, `raster`, and `snap` (Package 1); `tiling`, `cfar`, `yolo_adapter`, and `detection` (Package 2); `integration` (Package 3); `review` (Package 4); `scene_validation` (Package 5); and `catalogue` (Package 6). CLI entry points are in `person1_app.cli`.
+```powershell
+cd frontend
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
 
-## Setup
+Open the Vite URL printed by the dev server (normally `http://127.0.0.1:5173`). The frontend's API base URL defaults to `http://127.0.0.1:8000`. The sample AIS files are synthetic and are not live tracking data.
 
-Requires Python 3.11 or later (project metadata allows <3.14). From the application directory:
+The backend creates `backend/maritime.db` by default and stores PNG evidence under `backend/var/evidence`. Set `DATABASE_URL`, `ASTRAX_EVIDENCE_DIR`, or the other documented settings in `backend/.env` to use alternate local paths. Do not use this unauthenticated local configuration on a network-facing deployment.
+
+## Satellite application
 
 ```powershell
 cd person1_satellite_app
-py -3.11 -m venv .venv-person1
-.\.venv-person1\Scripts\python.exe -m pip install --upgrade pip
-.\.venv-person1\Scripts\python.exe -m pip install -e ".[test]"
+python -m pip install -e ".[test]"
+python -m pytest -q
+person1-satellite --help
 ```
 
-Core dependencies are NumPy, Rasterio, PyProj, and Pillow. Pytest is the test extra. YOLO support is optional: install with `python -m pip install -e ".[yolo]"`; a compatible SAR ship model checkpoint is also required. ESA SNAP GPT is an external optional program required only for SNAP preprocessing. Real SAFE data is required to produce real-scene processing and detection results. A reachable backend is required only to deliver exported batches; offline sends are queued locally.
+SNAP GPT and Copernicus account access are optional external integrations. Use separate output directories for new processing. The repository does not contain Sentinel SAFE archives or large processed scenes.
 
-## Configuration and commands
+## Tests
 
-Run commands from `person1_satellite_app` with its environment, using `python -m person1_app --help` for current syntax. Main commands are `scan`, `identify`, `inspect`, `preview`, `snap-process`, `detect`, `review`, `overlay`, `validate-scene`, `search-scenes`, `download-scene`, `export-batch`, `send-batch`, and `retry-pending`.
+See [docs/TESTING.md](docs/TESTING.md) for focused and repository-level commands. The synthetic integration test creates a clearly labelled toy raster, runs CFAR, writes PNG evidence, uploads it through the connector, and exercises backend retrieval. It is not evidence of real-scene detection performance.
 
-Examples and options are in the package README. SNAP requires a GPT executable path (`--gpt` or PATH), suitable polarization and target CRS, and may need network access for orbit files/DEM. Catalogue search uses the public Copernicus Data Space service. `download-scene` prompts for credentials unless `CDSE_ACCESS_TOKEN` is set; tokens are not persisted by the application. Backend URL is `MARITIME_BACKEND_URL` (default `http://127.0.0.1:8000`).
+## Architecture and contributions
 
-## Workflow and interpretation
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API_CONTRACT.md](docs/API_CONTRACT.md), and [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md). No project licence has been selected; see [LICENSE_PROPOSAL.md](LICENSE_PROPOSAL.md).
 
-Inspect and validate input first; preprocess SAFE data with SNAP when needed; run detection against a processed raster; visually review candidates and overlays; then optionally export and send a batch. `SYNTHETIC` inputs and test fixtures are for software checks only. They are not satellite observations and must not be reported as real detections. Detection output is a candidate report, not verified vessel truth: CFAR marks anomalous bright returns, and YOLO quality depends on model weights and training provenance. This project does not identify vessels, determine legality, or calculate AIS mismatch/risk.
+## Status
 
-See [`docs`](person1_satellite_app/docs/) for package details and reports. Full setup, output schema, contract, limitations, and tests are documented in [`person1_satellite_app/README.md`](person1_satellite_app/README.md). No claim of successful SNAP execution on a real scene or end-to-end backend deployment is made by the automated tests.
+This is a research prototype. The current repository has no production authentication, no claim of operational maritime surveillance, and no verified real-scene performance benchmark. See [docs/REMAINING_LIMITATIONS.md](docs/REMAINING_LIMITATIONS.md) for verified status and outstanding work.
