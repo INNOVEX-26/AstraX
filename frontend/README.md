@@ -1,16 +1,23 @@
-# React + Vite
+# AstraX frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React/Vite/Leaflet dashboard supports two isolated modes. DEMO displays visibly labelled synthetic records. LIVE calls the FastAPI v1 backend and reports connection, refresh, API, empty-data, and evidence-loading states without substituting demo data when the API is unavailable.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
 
-## React Compiler
+Set `VITE_API_BASE_URL` to the backend origin (default `http://127.0.0.1:8000`). The backend must allow the Vite origin through its `FRONTEND_ORIGIN` setting when using a non-default host or port.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Checks
 
-## Expanding the ESLint configuration
+```powershell
+npm run lint
+npm test
+npm run build
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The frontend uses the documented API in `../docs/API_CONTRACT.md`. See `../docs/DEVELOPER_SETUP.md` for the complete local stack.

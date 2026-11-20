@@ -1,0 +1,75 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+
+const api = vi.hoisted(() => ({
+  checkBackendHealth: vi.fn(),
+  evidenceContentUrl: vi.fn((path) => `http://127.0.0.1:8000${path}`),
+  getAisStatus: vi.fn(),
+  getDetectionById: vi.fn(),
+  getDetections: vi.fn(),
+  getSummary: vi.fn(),
+}))
+
+vi.mock('./services/api', () => api)
+vi.mock('./components/MaritimeMap', () => ({
+  default: ({ detections }) => <div aria-label="Interactive maritime detection map">{detections.length} mapped records</div>,
+}))
+
+const liveDetection = {
+  detection_id: 'scene-1:DET-000001',
+  scene_id: 'scene-1',
+  acquisition_time_utc: null,
+  latitude: 13.2,
+  longitude: 80.4,
+  confidence: 0.8,
+  ais_status: 'AIS_DATA_UNAVAILABLE',
+  scene_data_provenance: 'UNKNOWN',
+  review_priority_score: 20,
+  risk_score: 20,
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.checkBackendHealth.mockResolvedValue({ status: 'ok' })
+  api.getDetections.mockResolvedValue([liveDetection])
+  api.getSummary.mockResolvedValue({
+    total_detections: 1,
+    ais_matched_count: 0,
+    unmatched_candidate_count: 0,
+    ais_unavailable_count: 1,
+    review_required_count: 0,
+    average_detector_confidence: 0.8,
+    average_review_priority_score: 20,
+  })
+  api.getAisStatus.mockResolvedValue({ source_name: 'Synthetic test AIS', data_provenance: 'SYNTHETIC' })
+  api.getDetectionById.mockResolvedValue({ ...liveDetection, evidence: null })
+})
+
+describe('dashboard data modes', () => {
+  it('keeps DEMO synthetic and does not call the backend', () => {
+    render(<App />)
+    expect(screen.getByText('SYNTHETIC DEMO DATA — NOT LIVE VESSEL TRACKING')).toBeInTheDocument()
+    expect(api.checkBackendHealth).not.toHaveBeenCalled()
+    expect(api.getDetections).not.toHaveBeenCalled()
+  })
+
+  it('loads LIVE records from the backend and applies the selected filters there', async () => {
+    render(<App />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Live Mode' })[0])
+    await waitFor(() => expect(screen.getByText(/Backend connected successfully/)).toBeInTheDocument())
+    expect(api.getDetections).toHaveBeenCalledWith({
+      ais_status: undefined,
+      min_review_priority_score: undefined,
+      limit: 500,
+    })
+    expect(screen.getAllByText('scene-1:DET-000001').length).toBeGreaterThan(0)
+
+    fireEvent.change(screen.getByLabelText('AIS Status'), { target: { value: 'AIS_DATA_UNAVAILABLE' } })
+    await waitFor(() => expect(api.getDetections).toHaveBeenLastCalledWith({
+      ais_status: 'AIS_DATA_UNAVAILABLE',
+      min_review_priority_score: undefined,
+      limit: 500,
+    }))
+  })
+})

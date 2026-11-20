@@ -389,6 +389,7 @@ body {
     height: 430px;
     overflow: hidden;
     border-radius: 9px;
+    position: relative;
 }
 
 .map-container .leaflet-container {

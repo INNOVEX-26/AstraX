@@ -1,61 +1,17 @@
 
-import { useState, useEffect } from 'react';
-
-import {
-    MapContainer,
-    TileLayer,
-    Marker,
-    Popup,
-    useMap
-} from 'react-leaflet';
-
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useState, useCallback } from 'react';
 
 import demoDetections from './data/demoDetections';
-import { getDetections } from './services/api';
+import MaritimeMap from './components/MaritimeMap';
+import {
+    checkBackendHealth,
+    evidenceContentUrl,
+    getAisStatus,
+    getDetectionById,
+    getDetections,
+    getSummary
+} from './services/api';
 import './App.css';
-
-// Fix Leaflet marker icons
-delete L.Icon.Default.prototype._getIconUrl;
-
-L.Icon.Default.mergeOptions({
-    iconRetinaUrl:
-        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
-    iconUrl:
-        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
-    shadowUrl:
-        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png'
-});
-
-// Create coloured vessel markers
-const createMarkerIcon = (status, selected = false) => {
-    let color = '#eab308';
-
-    if (status === 'AIS_MATCHED') {
-        color = '#22c55e';
-    } else if (status === 'UNMATCHED_CANDIDATE') {
-        color = '#ef4444';
-    }
-
-    const size = selected ? 24 : 16;
-
-    return L.divIcon({
-        className: 'custom-marker',
-        html: `
-            <div style="
-                background-color: ${color};
-                width: ${size}px;
-                height: ${size}px;
-                border-radius: 50%;
-                border: ${selected ? '4px solid white' : '2px solid white'};
-                box-shadow: 0 0 ${selected ? '16px' : '8px'} ${color};
-            "></div>
-        `,
-        iconSize: [size + 4, size + 4],
-        iconAnchor: [(size + 4) / 2, (size + 4) / 2]
-    });
-};
 
 // Validate coordinates
 const isValidCoordinate = (latitude, longitude) => {
@@ -124,88 +80,6 @@ const formatTimestamp = (value) => {
     return date.toLocaleString();
 };
 
-// Map legend
-function MapLegend() {
-    return (
-        <div className="map-legend-control">
-            <div className="map-legend">
-                <h4>Map Legend</h4>
-
-                <div className="legend-item">
-                    <span className="legend-dot matched"></span>
-                    AIS Matched
-                </div>
-
-                <div className="legend-item">
-                    <span className="legend-dot unmatched"></span>
-                    Unmatched Candidate
-                </div>
-
-                <div className="legend-item">
-                    <span className="legend-dot unavailable"></span>
-                    AIS Data Unavailable
-                </div>
-
-                <div className="legend-item">
-                    <span className="legend-dot selected"></span>
-                    Selected Vessel
-                </div>
-            </div>
-        </div>
-    );
-}
-
-// Automatically fit map to vessel markers
-function MapAutoFit({ detections }) {
-    const map = useMap();
-
-    useEffect(() => {
-        if (detections.length === 0) {
-            return;
-        }
-
-        const coordinates = detections.map((vessel) => [
-            Number(vessel.latitude),
-            Number(vessel.longitude)
-        ]);
-
-        const bounds = L.latLngBounds(coordinates);
-
-        map.fitBounds(bounds, {
-            padding: [50, 50],
-            maxZoom: 10
-        });
-    }, [detections, map]);
-
-    return null;
-}
-
-// Move map to selected vessel
-function MapFocusOnSelection({ selectedVessel }) {
-    const map = useMap();
-
-    useEffect(() => {
-        if (!selectedVessel) {
-            return;
-        }
-
-        const latitude = Number(selectedVessel.latitude);
-        const longitude = Number(selectedVessel.longitude);
-
-        if (!isValidCoordinate(latitude, longitude)) {
-            return;
-        }
-
-        map.flyTo(
-            [latitude, longitude],
-            11,
-            { duration: 0.8 }
-        );
-    }, [selectedVessel, map]);
-
-    return null;
-}
-
 function App() {
 
     // Demo or Live Mode
@@ -213,6 +87,8 @@ function App() {
 
     // Live backend detections
     const [liveDetections, setLiveDetections] = useState([]);
+    const [liveSummary, setLiveSummary] = useState(null);
+    const [aisSourceStatus, setAisSourceStatus] = useState(null);
 
     // Backend connection status
     const [connectionStatus, setConnectionStatus] =
@@ -231,6 +107,8 @@ function App() {
 
     // Selected vessel
     const [selectedVessel, setSelectedVessel] = useState(null);
+    const [detailError, setDetailError] = useState('');
+    const [evidenceError, setEvidenceError] = useState('');
 
     // Active sidebar section
     const [activeSection, setActiveSection] = useState('dashboard');
@@ -239,28 +117,37 @@ function App() {
     const [mapTileError, setMapTileError] = useState(false);
 
     // Fetch live detections
-    const refreshLiveData = async () => {
+    const refreshLiveData = useCallback(async (filters = {}) => {
         setLoading(true);
         setConnectionStatus('CHECKING');
         setApiError('');
         setSelectedVessel(null);
 
         try {
-            const result = await getDetections();
+            await checkBackendHealth();
+            const [result, summary, aisStatus] = await Promise.all([
+                getDetections({ ...filters, limit: 500 }),
+                getSummary(),
+                getAisStatus()
+            ]);
 
             setLiveDetections(result);
+            setLiveSummary(summary);
+            setAisSourceStatus(aisStatus);
             setConnectionStatus('CONNECTED');
             setLastRefresh(new Date());
 
         } catch (error) {
             setLiveDetections([]);
+            setLiveSummary(null);
+            setAisSourceStatus(null);
             setConnectionStatus('DISCONNECTED');
             setApiError(error.message);
 
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     // Switch between Demo and Live modes
     const handleModeChange = async (mode) => {
@@ -271,10 +158,32 @@ function App() {
             setLoading(false);
             setApiError('');
             setConnectionStatus('NOT_CHECKED');
+            setLiveDetections([]);
+            setLiveSummary(null);
+            setAisSourceStatus(null);
             return;
         }
+        void refreshLiveData({
+            ais_status: aisFilter === 'ALL' ? undefined : aisFilter,
+            min_review_priority_score: minReviewScore || undefined
+        });
+    };
 
-        await refreshLiveData();
+    const selectDetection = async (detection) => {
+        setSelectedVessel(detection);
+        setDetailError('');
+        setEvidenceError('');
+        if (dataMode !== 'LIVE') return;
+        try {
+            const detail = await getDetectionById(detection.detection_id);
+            setSelectedVessel({
+                ...detection,
+                ...detail,
+                evidence_url: evidenceContentUrl(detail.evidence?.content_url)
+            });
+        } catch (error) {
+            setDetailError(error.message || 'Detection details could not be loaded.');
+        }
     };
 
     // Sidebar navigation
@@ -294,19 +203,25 @@ function App() {
             : liveDetections;
 
     // Dashboard summary
-    const totalDetections = detections.length;
+    const totalDetections = dataMode === 'LIVE'
+        ? liveSummary?.total_detections ?? null
+        : detections.length;
 
-    const aisMatched = detections.filter(
+    const aisMatched = dataMode === 'LIVE' ? liveSummary?.ais_matched_count ?? null : detections.filter(
         vessel => vessel.ais_status === 'AIS_MATCHED'
     ).length;
 
-    const unmatched = detections.filter(
+    const unmatched = dataMode === 'LIVE' ? liveSummary?.unmatched_candidate_count ?? null : detections.filter(
         vessel => vessel.ais_status === 'UNMATCHED_CANDIDATE'
     ).length;
 
-    const unavailable = detections.filter(
+    const unavailable = dataMode === 'LIVE' ? liveSummary?.ais_unavailable_count ?? null : detections.filter(
         vessel => vessel.ais_status === 'AIS_DATA_UNAVAILABLE'
     ).length;
+
+    const reviewRequired = dataMode === 'LIVE'
+        ? liveSummary?.review_required_count ?? null
+        : detections.filter(vessel => (vessel.review_priority_score ?? vessel.risk_score ?? 0) >= 50).length;
 
     // Average confidence
     const confidenceValues = detections
@@ -318,25 +233,27 @@ function App() {
         .map(vessel => Number(vessel.confidence))
         .filter(value => Number.isFinite(value));
 
-    const averageConfidence = confidenceValues.length
-        ? confidenceValues.reduce((sum, value) => sum + value, 0) /
-          confidenceValues.length
-        : null;
+    const averageConfidence = dataMode === 'LIVE'
+        ? liveSummary?.average_detector_confidence ?? null
+        : confidenceValues.length
+            ? confidenceValues.reduce((sum, value) => sum + value, 0) / confidenceValues.length
+            : null;
 
     // Average review score
     const reviewScoreValues = detections
         .filter(vessel =>
-            vessel.risk_score !== null &&
-            vessel.risk_score !== undefined &&
-            vessel.risk_score !== ''
+            (vessel.review_priority_score ?? vessel.risk_score) !== null &&
+            (vessel.review_priority_score ?? vessel.risk_score) !== undefined &&
+            (vessel.review_priority_score ?? vessel.risk_score) !== ''
         )
-        .map(vessel => Number(vessel.risk_score))
+        .map(vessel => Number(vessel.review_priority_score ?? vessel.risk_score))
         .filter(value => Number.isFinite(value));
 
-    const averageReviewScore = reviewScoreValues.length
-        ? reviewScoreValues.reduce((sum, value) => sum + value, 0) /
-          reviewScoreValues.length
-        : null;
+    const averageReviewScore = dataMode === 'LIVE'
+        ? liveSummary?.average_review_priority_score ?? null
+        : reviewScoreValues.length
+            ? reviewScoreValues.reduce((sum, value) => sum + value, 0) / reviewScoreValues.length
+            : null;
 
     // Apply filters
     const filteredDetections = detections.filter((vessel) => {
@@ -345,17 +262,14 @@ function App() {
             aisFilter === 'ALL' ||
             vessel.ais_status === aisFilter;
 
-        const hasValidScore =
-            vessel.risk_score !== null &&
-            vessel.risk_score !== undefined &&
-            vessel.risk_score !== '' &&
-            Number.isFinite(Number(vessel.risk_score));
+        const score = vessel.review_priority_score ?? vessel.risk_score;
+        const hasValidScore = score !== null && score !== undefined && score !== '' && Number.isFinite(Number(score));
 
         const matchesScore =
             minReviewScore === 0 ||
             (
                 hasValidScore &&
-                Number(vessel.risk_score) >= minReviewScore
+                Number(score) >= minReviewScore
             );
 
         return matchesAIS && matchesScore;
@@ -374,6 +288,9 @@ function App() {
     const resetFilters = () => {
         setAisFilter('ALL');
         setMinReviewScore(0);
+        if (dataMode === 'LIVE') {
+            void refreshLiveData({});
+        }
     };
 
     return (
@@ -539,11 +456,17 @@ function App() {
                                     : 'Not refreshed yet'}
                             </p>
 
+                            {aisSourceStatus && (
+                                <p className="last-refresh">
+                                    AIS source: {showValue(aisSourceStatus.source_name)} ({showValue(aisSourceStatus.data_provenance)}). Declared coverage describes data availability, not guaranteed radio reception.
+                                </p>
+                            )}
+
                         </div>
 
                         <button
                             className="refresh-button"
-                            onClick={refreshLiveData}
+                            onClick={() => refreshLiveData()}
                             disabled={loading}
                         >
                             {loading ? 'Loading...' : 'Refresh Live Data'}
@@ -574,7 +497,7 @@ function App() {
 
                         <button
                             className="refresh-button"
-                            onClick={refreshLiveData}
+                            onClick={() => refreshLiveData()}
                             disabled={loading}
                         >
                             Retry Connection
@@ -590,7 +513,7 @@ function App() {
 
                         <div className="live-success">
                             Backend connected successfully.
-                            Loaded {detections.length} detections.
+                            Loaded {detections.length} filtered detections from {liveSummary?.total_detections ?? 0} stored records.
                         </div>
                     )}
 
@@ -602,22 +525,27 @@ function App() {
 
                     <div className="stat-card">
                         <h3>Total Detections</h3>
-                        <h2>{totalDetections}</h2>
+                        <h2>{showValue(totalDetections)}</h2>
                     </div>
 
                     <div className="stat-card">
                         <h3>AIS Matched</h3>
-                        <h2>{aisMatched}</h2>
+                        <h2>{showValue(aisMatched)}</h2>
                     </div>
 
                     <div className="stat-card">
                         <h3>Unmatched Candidates</h3>
-                        <h2>{unmatched}</h2>
+                        <h2>{showValue(unmatched)}</h2>
                     </div>
 
                     <div className="stat-card">
                         <h3>AIS Data Unavailable</h3>
-                        <h2>{unavailable}</h2>
+                        <h2>{showValue(unavailable)}</h2>
+                    </div>
+
+                    <div className="stat-card">
+                        <h3>Review Required</h3>
+                        <h2>{showValue(reviewRequired)}</h2>
                     </div>
 
                 </section>
@@ -634,7 +562,16 @@ function App() {
                         <select
                             id="ais-filter"
                             value={aisFilter}
-                            onChange={(e) => setAisFilter(e.target.value)}
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                setAisFilter(value);
+                                if (dataMode === 'LIVE') {
+                                    void refreshLiveData({
+                                        ais_status: value === 'ALL' ? undefined : value,
+                                        min_review_priority_score: minReviewScore || undefined
+                                    });
+                                }
+                            }}
                         >
                             <option value="ALL">All</option>
 
@@ -656,7 +593,7 @@ function App() {
                     <div className="score-filter">
 
                         <label htmlFor="min-score">
-                            Minimum Review Score
+                            Minimum Review-Priority Score
                         </label>
 
                         <input
@@ -670,6 +607,11 @@ function App() {
 
                                 if (inputValue === '') {
                                     setMinReviewScore(0);
+                                    if (dataMode === 'LIVE') {
+                                        void refreshLiveData({
+                                            ais_status: aisFilter === 'ALL' ? undefined : aisFilter
+                                        });
+                                    }
                                     return;
                                 }
 
@@ -679,6 +621,12 @@ function App() {
                                 );
 
                                 setMinReviewScore(value);
+                                if (dataMode === 'LIVE') {
+                                    void refreshLiveData({
+                                        ais_status: aisFilter === 'ALL' ? undefined : aisFilter,
+                                        min_review_priority_score: value || undefined
+                                    });
+                                }
                             }}
                         />
 
@@ -700,86 +648,12 @@ function App() {
 
                     <div className="map-container">
 
-                        <MapContainer
-                            center={[13.3, 80.5]}
-                            zoom={8}
-                            scrollWheelZoom={true}
-                        >
-
-                            <TileLayer
-                                attribution="&copy; OpenStreetMap contributors"
-                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                                eventHandlers={{
-                                    tileerror: () => setMapTileError(true),
-                                    tileload: () => setMapTileError(false)
-                                }}
-                            />
-
-                            <MapAutoFit
-                                detections={validMapDetections}
-                            />
-
-                            <MapFocusOnSelection
-                                selectedVessel={selectedVessel}
-                            />
-
-                            {validMapDetections.map((vessel) => (
-
-                                <Marker
-                                    key={vessel.detection_id}
-                                    position={[
-                                        Number(vessel.latitude),
-                                        Number(vessel.longitude)
-                                    ]}
-                                    icon={createMarkerIcon(
-                                        vessel.ais_status,
-                                        selectedVessel?.detection_id ===
-                                            vessel.detection_id
-                                    )}
-                                    eventHandlers={{
-                                        click: () => {
-                                            setSelectedVessel(vessel);
-                                        }
-                                    }}
-                                >
-
-                                    <Popup>
-
-                                        <strong>
-                                            {vessel.detection_id}
-                                        </strong>
-
-                                        <br />
-
-                                        AIS Status: {getAisStatusLabel(vessel.ais_status)}
-
-                                        <br />
-
-                                        Confidence: {showValue(vessel.confidence)}
-
-                                        <br />
-
-                                        Review Score: {showValue(vessel.risk_score)}
-
-                                        <br />
-
-                                        <button
-                                            onClick={() => {
-                                                setSelectedVessel(vessel);
-                                            }}
-                                        >
-                                            View Details
-                                        </button>
-
-                                    </Popup>
-
-                                </Marker>
-
-                            ))}
-
-                            <MapLegend />
-
-                        </MapContainer>
+                        <MaritimeMap
+                            detections={validMapDetections}
+                            selectedDetection={selectedVessel}
+                            onSelectDetection={selectDetection}
+                            onTileStatusChange={setMapTileError}
+                        />
 
                     </div>
 
@@ -815,11 +689,13 @@ function App() {
                             <thead>
                                 <tr>
                                     <th>Detection ID</th>
+                                    <th>Acquisition Time</th>
                                     <th>Latitude</th>
                                     <th>Longitude</th>
                                     <th>Confidence</th>
                                     <th>AIS Status</th>
-                                    <th>Review Score</th>
+                                    <th>Review Priority</th>
+                                    <th>Provenance</th>
                                 </tr>
                             </thead>
 
@@ -830,7 +706,7 @@ function App() {
                                     <tr
                                         key={vessel.detection_id}
                                         onClick={() => {
-                                            setSelectedVessel(vessel);
+                                            selectDetection(vessel);
                                         }}
                                         className={
                                             selectedVessel?.detection_id ===
@@ -841,6 +717,8 @@ function App() {
                                     >
 
                                         <td>{showValue(vessel.detection_id)}</td>
+
+                                        <td>{formatTimestamp(vessel.acquisition_time_utc)}</td>
 
                                         <td>{showValue(vessel.latitude)}</td>
 
@@ -858,7 +736,9 @@ function App() {
                                             </span>
                                         </td>
 
-                                        <td>{showValue(vessel.risk_score)}</td>
+                                        <td>{showValue(vessel.review_priority_score ?? vessel.risk_score)}</td>
+
+                                        <td>{showValue(vessel.scene_data_provenance)}</td>
 
                                     </tr>
 
@@ -868,7 +748,7 @@ function App() {
                                 {filteredDetections.length === 0 && (
                                     <tr>
                                         <td
-                                            colSpan="6"
+                                            colSpan="8"
                                             style={{
                                                 textAlign: 'center',
                                                 padding: '25px'
@@ -927,6 +807,8 @@ function App() {
 
                         </div>
 
+                        {detailError && <p className="connection-error">{detailError}</p>}
+
                         <h3>Detection Information</h3>
 
                         <div className="details-grid">
@@ -964,6 +846,11 @@ function App() {
                             </p>
 
                             <p>
+                                <strong>Detector Version / Model:</strong>{' '}
+                                {showValue(selectedVessel.detector_version)} / {showValue(selectedVessel.detector_model_name)}
+                            </p>
+
+                            <p>
                                 <strong>Confidence:</strong>{' '}
                                 {selectedVessel.confidence == null
                                     ? 'Not available'
@@ -997,6 +884,16 @@ function App() {
                             </p>
 
                             <p>
+                                <strong>AIS Match Explanation:</strong>{' '}
+                                {showValue(selectedVessel.ais_status_reason)}
+                            </p>
+
+                            <p>
+                                <strong>Nearest AIS MMSI:</strong>{' '}
+                                {showValue(selectedVessel.nearest_ais_mmsi)}
+                            </p>
+
+                            <p>
                                 <strong>Nearest AIS Distance:</strong>{' '}
                                 {selectedVessel.nearest_ais_distance_km == null
                                     ? 'Not available'
@@ -1010,6 +907,17 @@ function App() {
                                 )}
                             </p>
 
+                            <p>
+                                <strong>Possible AIS Positions:</strong>{' '}
+                                {showValue(selectedVessel.ais_candidate_count)}
+                            </p>
+
+                            {selectedVessel.ais_interpolation_applied && (
+                                <p>
+                                    AIS position interpolated; endpoint half-span metric: {showValue(selectedVessel.ais_interpolation_uncertainty_km)} km (not a confidence bound).
+                                </p>
+                            )}
+
                         </div>
 
                         <h3>Review Priority</h3>
@@ -1017,8 +925,8 @@ function App() {
                         <div className="details-grid">
 
                             <p>
-                                <strong>Review Score:</strong>{' '}
-                                {showValue(selectedVessel.risk_score)}
+                                <strong>Review-Priority Score:</strong>{' '}
+                                {showValue(selectedVessel.review_priority_score ?? selectedVessel.risk_score)}
                             </p>
 
                             <p>
@@ -1036,6 +944,11 @@ function App() {
                                 : showValue(selectedVessel.risk_reasons)}
                         </p>
 
+                        <p>
+                            <strong>Score Components:</strong>{' '}
+                            {JSON.stringify(selectedVessel.review_priority_breakdown?.factors ?? selectedVessel.risk_breakdown?.factors ?? {})}
+                        </p>
+
                         <p className="review-note">
                             Review score is only a prioritisation aid.
                             It does not prove illegal activity.
@@ -1044,17 +957,18 @@ function App() {
 
                         <h3>Satellite Evidence</h3>
 
-                        {selectedVessel.evidence_url ? (
+                        {selectedVessel.evidence_url && !evidenceError ? (
 
                             <img
                                 src={selectedVessel.evidence_url}
                                 alt="Satellite evidence crop"
                                 className="evidence-image"
+                                onError={() => setEvidenceError('Evidence image could not be loaded.')}
                             />
 
                         ) : (
 
-                            <p>Evidence crop unavailable.</p>
+                            <p>{evidenceError || (selectedVessel.evidence_id ? 'Evidence metadata is available, but image access is unavailable.' : 'Evidence crop unavailable.')}</p>
 
                         )}
 
@@ -1113,7 +1027,7 @@ function App() {
                         </div>
 
                         <div className="stat-card">
-                            <h3>Average Review Score</h3>
+                            <h3>Average Review-Priority Score</h3>
 
                             <h2>
                                 {averageReviewScore === null

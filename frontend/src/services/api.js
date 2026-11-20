@@ -128,10 +128,9 @@ export const getDetections = async (
         params.append("ais_status", filters.ais_status);
     }
 
-    if (filters.min_risk !== undefined &&
-        filters.min_risk !== null &&
-        filters.min_risk !== "") {
-        params.append("min_risk", filters.min_risk);
+    const minPriority = filters.min_review_priority_score ?? filters.min_risk;
+    if (minPriority !== undefined && minPriority !== null && minPriority !== "") {
+        params.append("min_review_priority_score", minPriority);
     }
 
     if (filters.limit) {
@@ -186,4 +185,19 @@ export const getSummary = async (options = {}) => {
         "/api/v1/metrics/summary",
         options
     );
+};
+
+export const getAisStatus = async (options = {}) =>
+    apiRequest("/api/v1/ais/status", options);
+
+export const getEvidence = async (evidenceId, options = {}) => {
+    if (!evidenceId) {
+        throw new ApiError("Evidence ID is required.", 0, "INVALID_INPUT");
+    }
+    return apiRequest(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`, options);
+};
+
+export const evidenceContentUrl = (path) => {
+    if (!path) return null;
+    return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 };

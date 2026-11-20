@@ -3,6 +3,7 @@ const demoDetections = [
     {
         detection_id: "SYNTH-SHIP-001",
         scene_id: "DEMO-SCENE-001",
+        scene_data_provenance: "SYNTHETIC",
         acquisition_time_utc: "2026-11-18T08:30:00Z",
         latitude: 13.05,
         longitude: 80.31,
@@ -14,7 +15,7 @@ const demoDetections = [
         ais_data_provenance: "SYNTHETIC",
         nearest_ais_distance_km: 0.8,
         nearest_ais_timestamp_utc: "2026-11-18T08:25:00Z",
-        risk_score: 25,
+        review_priority_score: 25,
         review_label: "Low Priority",
         risk_reasons: ["AIS signal matched"],
         evidence_id: "DEMO-EVIDENCE-001"
@@ -22,6 +23,7 @@ const demoDetections = [
     {
         detection_id: "SYNTH-SHIP-002",
         scene_id: "DEMO-SCENE-002",
+        scene_data_provenance: "SYNTHETIC",
         acquisition_time_utc: "2026-11-18T09:15:00Z",
         latitude: 13.10,
         longitude: 80.42,
@@ -33,7 +35,7 @@ const demoDetections = [
         ais_data_provenance: "SYNTHETIC",
         nearest_ais_distance_km: 12.5,
         nearest_ais_timestamp_utc: null,
-        risk_score: 65,
+        review_priority_score: 65,
         review_label: "Medium Priority",
         risk_reasons: ["No matching AIS signal"],
         evidence_id: "DEMO-EVIDENCE-002"
@@ -41,6 +43,7 @@ const demoDetections = [
     {
         detection_id: "SYNTH-SHIP-003",
         scene_id: "DEMO-SCENE-003",
+        scene_data_provenance: "SYNTHETIC",
         acquisition_time_utc: "2026-11-18T10:00:00Z",
         latitude: 13.70,
         longitude: 80.80,
@@ -52,7 +55,7 @@ const demoDetections = [
         ais_data_provenance: "SYNTHETIC",
         nearest_ais_distance_km: null,
         nearest_ais_timestamp_utc: null,
-        risk_score: 40,
+        review_priority_score: 40,
         review_label: "Low Priority",
         risk_reasons: ["AIS data unavailable"],
         evidence_id: "DEMO-EVIDENCE-003"
