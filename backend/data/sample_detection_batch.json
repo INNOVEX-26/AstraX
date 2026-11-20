@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "batch_id": "synthetic-demo-batch-001",
+  "scene": {
+    "scene_id": "S1A-SYNTHETIC-CHENNAI-001",
+    "platform": "Sentinel-1A",
+    "product_type": "IW_GRDH_1S",
+    "acquisition_time_utc": "2026-11-20T04:30:00Z",
+    "data_provenance": "SYNTHETIC",
+    "crs": "EPSG:4326",
+    "footprint_bbox": {
+      "min_longitude": 79.5,
+      "min_latitude": 12.5,
+      "max_longitude": 81.0,
+      "max_latitude": 13.5
+    }
+  },
+  "detector": {
+    "name": "CFAR",
+    "version": "fixture-1.0",
+    "model_name": null
+  },
+  "detections": [
+    {
+      "detection_id": "SYNTH-SHIP-001",
+      "latitude": 13.05,
+      "longitude": 80.31,
+      "confidence": 0.87,
+      "bbox_pixels": [120, 85, 148, 103],
+      "estimated_length_m": null,
+      "cfar_confirmed": true,
+      "repeat_count": 1,
+      "geolocation_quality": "GOOD",
+      "evidence_id": null
+    },
+    {
+      "detection_id": "SYNTH-SHIP-002",
+      "latitude": 13.10,
+      "longitude": 80.42,
+      "confidence": 0.76,
+      "bbox_pixels": [300, 220, 327, 241],
+      "estimated_length_m": null,
+      "cfar_confirmed": false,
+      "repeat_count": 1,
+      "geolocation_quality": "GOOD",
+      "evidence_id": null
+    },
+    {
+      "detection_id": "SYNTH-SHIP-003",
+      "latitude": 13.70,
+      "longitude": 80.80,
+      "confidence": 0.69,
+      "bbox_pixels": [520, 350, 542, 369],
+      "estimated_length_m": null,
+      "cfar_confirmed": false,
+      "repeat_count": 1,
+      "geolocation_quality": "MODERATE",
+      "evidence_id": null
+    }
+  ]
+}
