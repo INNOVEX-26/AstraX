@@ -1,20 +1,21 @@
 from contextlib import asynccontextmanager
-from app.api.ais import router as ais_router
-from app.services.ais_store import init_ais_store
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.ais import router as ais_router
 from app.api.detections import router as detections_router
-from app.config import API_VERSION, CORS_ORIGINS, SERVICE_NAME
+from app.config import API_VERSION, CORS_ORIGINS, MAX_REQUEST_BYTES, SERVICE_NAME
 from app.db import init_db
 from app.errors import register_error_handlers
+from app.middleware import BodySizeLimitMiddleware
+from app.services.ais_store import init_ais_store
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # creates the SQLite tables on startup if missing
-    init_ais_store()
+    init_ais_store()  # loads AIS CSV + coverage once
     yield
 
 
@@ -25,6 +26,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Middleware added LAST is the OUTERMOST. CORS must be outermost so that even
+# a 413 response carries CORS headers and a browser client can read it.
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,

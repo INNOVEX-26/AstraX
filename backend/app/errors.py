@@ -53,7 +53,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     )
 
 
-_HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
+_HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 413: "PAYLOAD_TOO_LARGE"}
 
 
 async def http_error_handler(request: Request, exc: StarletteHTTPException):

@@ -69,6 +69,15 @@ class DetectionIn(BaseModel):
         default=None, max_length=200, pattern=r"^[A-Za-z0-9_.-]+$"
     )
 
+
+    @field_validator("evidence_id", mode="before")
+    @classmethod
+    def blank_means_none(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
     @field_validator("evidence_id")
     @classmethod
     def no_dot_segments(cls, v):
