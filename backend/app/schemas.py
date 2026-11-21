@@ -71,6 +71,15 @@ class DetectionIn(BaseModel):
     evidence_id: Optional[str] = Field(
         default=None, max_length=200, pattern=r"^[A-Za-z0-9_.-]+$"
     )
+    polarization: Optional[Literal["VV", "VH"]] = None
+    coastal_classification: Optional[Literal["LAND", "SHORELINE_ZONE", "OPEN_WATER", "UNCLASSIFIED", "OUTSIDE_RASTER"]] = None
+    shoreline_distance_m: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    review_priority_score: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    review_priority: Optional[Literal["HIGH", "MEDIUM", "LOW"]] = None
+    review_priority_breakdown: Optional[dict] = None
+    review_reasons: list[str] = Field(default_factory=list)
+    # This candidate-ingestion endpoint intentionally accepts no analyst-confirmed state.
+    review_state: Literal["PENDING_REVIEW"] = "PENDING_REVIEW"
 
     @field_validator("evidence_id")
     @classmethod
@@ -134,6 +143,14 @@ class DetectionOut(BaseModel):
     repeat_count: int
     geolocation_quality: str
     bbox_pixels: Optional[list[float]] = None
+    polarization: Optional[str] = None
+    coastal_classification: Optional[str] = None
+    shoreline_distance_m: Optional[float] = None
+    candidate_review_priority_score: Optional[float] = None
+    candidate_review_priority: Optional[str] = None
+    candidate_review_breakdown: Optional[dict] = None
+    candidate_review_reasons: list[str] = Field(default_factory=list)
+    review_state: str = "PENDING_REVIEW"
     # Filled in by later steps (Step 4 = AIS, Step 5 = score). None until then.
     ais_status: Optional[str] = None
     ais_status_reason: Optional[str] = None
@@ -166,9 +183,12 @@ class SummaryOut(BaseModel):
     unmatched_candidate_count: int
     ais_unavailable_count: int
     review_required_count: int
+    pending_review_count: int = 0
     average_detector_confidence: Optional[float]
     average_review_priority_score: Optional[float] = None
+    average_candidate_review_priority_score: Optional[float] = None
     review_priority_distribution: dict[str, int]
+    candidate_review_priority_distribution: dict[str, int] = Field(default_factory=dict)
     observations_by_provenance: dict[str, int]
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +174,7 @@ def detect_raster(
         "band": band,
         "tile_size": tile_size,
         "overlap": overlap,
+        "cfar_config": asdict(cfar_config or CFARConfig()) if detector == "cfar" else None,
         "detection_count": len(all_detections),
         "detections": all_detections,
     }

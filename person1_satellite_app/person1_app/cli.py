@@ -16,6 +16,7 @@ from .scene_validation import validate_scene, save_scene_validation_report
 from .catalogue import search_scenes, interactive_download
 from .roi import inspect_sentinel_scene, plan_roi, run_roi_preprocessing, write_scene_footprint_report
 from .polarization import compare_polarization_candidates
+from .coastline import prepare_gshhg_dataset, screen_detections
 
 
 def _write_json(data: dict, path: Path | None) -> None:
@@ -99,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     detect.add_argument("--pfa", type=float, default=1e-5)
     detect.add_argument("--min-pixels", type=int, default=1)
     detect.add_argument("--max-pixels", type=int, default=5000)
+    detect.add_argument("--min-peak-to-background", type=float, default=3.0)
     detect.add_argument("--input-scale", choices=["auto", "linear", "db"], default="auto")
     detect.add_argument("--evidence-dir", type=Path, default=Path("outputs/evidence"))
 
@@ -132,6 +134,19 @@ def build_parser() -> argparse.ArgumentParser:
     overlay.add_argument("--output", type=Path, default=Path("outputs/review/detection_overlay.png"))
     overlay.add_argument("--crops-dir", type=Path, default=Path("outputs/review/crops"))
     overlay.add_argument("--max-side", type=int, default=2400)
+    overlay.add_argument("--band", type=int, help="Raster band override; defaults to report band, then band 1")
+
+    prepare_coast = subparsers.add_parser("prepare-gshhg", help="Explicitly download and safely extract GSHHG 2.3.7 Level-1 data")
+    prepare_coast.add_argument("--data-dir", type=Path, default=Path("data/geospatial/gshhg"))
+    prepare_coast.add_argument("--download", action="store_true", help="Download from the official source (never automatic)")
+
+    coastal = subparsers.add_parser("screen-detections", help="Annotate detections with land and coastline screening")
+    coastal.add_argument("--raster", type=Path, required=True)
+    coastal.add_argument("--detections", type=Path, required=True)
+    coastal.add_argument("--shoreline-shp", type=Path, required=True)
+    coastal.add_argument("--output", type=Path, required=True)
+    coastal.add_argument("--mask-output", type=Path, required=True)
+    coastal.add_argument("--shoreline-buffer-m", type=float, default=1000.0)
 
     scene_check = subparsers.add_parser("validate-scene", help="Audit a processed SAR GeoTIFF and supplied scene/SNAP metadata")
     scene_check.add_argument("--input", type=Path, required=True)
@@ -233,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
                 guard_radius=args.guard_radius, training_radius=args.training_radius,
                 probability_false_alarm=args.pfa, min_pixels=args.min_pixels,
                 max_pixels=args.max_pixels, input_scale=args.input_scale,
+                min_peak_to_background=args.min_peak_to_background,
             )
             report = detect_raster(
                 args.input, args.output, detector=args.detector, band=args.band,
@@ -263,7 +279,16 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "send-batch":
             result = send_batch(args.input, args.backend_url, args.timeout, args.pending_dir)
-            print(json.dumps(result, indent=2))
+            output = {key: value for key, value in result.items() if key != "response"}
+            if result.get("response"):
+                try:
+                    response = json.loads(result["response"])
+                    output["backend_response"] = {key: response.get(key) for key in (
+                        "batch_id", "scene_id", "scene_data_provenance", "idempotent_replay", "detection_count"
+                    )}
+                except (TypeError, json.JSONDecodeError):
+                    output["backend_response"] = "response received"
+            print(json.dumps(output, indent=2))
             return 0 if result["status"] == "sent" else 3
 
         if args.command == "review":
@@ -273,8 +298,20 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "overlay":
-            result = create_review_overlay(args.raster, args.detections, args.output, args.crops_dir, args.max_side)
+            result = create_review_overlay(args.raster, args.detections, args.output, args.crops_dir, args.max_side, args.band)
             print(json.dumps(result, indent=2))
+            return 0
+
+        if args.command == "prepare-gshhg":
+            result = prepare_gshhg_dataset(args.data_dir, download=args.download)
+            print(json.dumps(result, indent=2))
+            return 0
+
+        if args.command == "screen-detections":
+            result = screen_detections(args.raster, args.detections, args.shoreline_shp,
+                                       args.output, args.mask_output, args.shoreline_buffer_m)
+            print(json.dumps({"status": "completed", "output": str(args.output),
+                              "mask": str(args.mask_output), "summary": result["coastal_screening"]["summary"]}, indent=2))
             return 0
 
         if args.command == "validate-scene":

@@ -128,6 +128,10 @@ export const getDetections = async (
         params.append("ais_status", filters.ais_status);
     }
 
+    for (const key of ["polarization", "coastal_classification", "review_state"]) {
+        if (filters[key]) params.append(key, filters[key]);
+    }
+
     const minPriority = filters.min_review_priority_score ?? filters.min_risk;
     if (minPriority !== undefined && minPriority !== null && minPriority !== "") {
         params.append("min_review_priority_score", minPriority);

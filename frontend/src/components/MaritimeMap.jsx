@@ -8,16 +8,20 @@ const statusLabel = (status) => {
   return 'AIS Data Unavailable'
 }
 
-const markerIcon = (status, selected) => {
-  const color = status === 'AIS_MATCHED'
+const markerIcon = (detection, selected) => {
+  const isPendingCandidate = detection.review_state === 'PENDING_REVIEW'
+  const color = isPendingCandidate
+    ? '#38bdf8'
+    : detection.ais_status === 'AIS_MATCHED'
     ? '#22c55e'
-    : status === 'UNMATCHED_CANDIDATE'
+    : detection.ais_status === 'UNMATCHED_CANDIDATE'
       ? '#ef4444'
       : '#eab308'
   const size = selected ? 24 : 16
+  const border = `${selected ? '4px' : '2px'} ${isPendingCandidate ? 'dashed' : 'solid'} white`
   return L.divIcon({
     className: 'custom-marker',
-    html: `<div style="background-color:${color};width:${size}px;height:${size}px;border-radius:50%;border:${selected ? '4px' : '2px'} solid white;box-shadow:0 0 ${selected ? '16px' : '8px'} ${color}"></div>`,
+    html: `<div style="background-color:${color};width:${size}px;height:${size}px;border-radius:50%;border:${border};box-shadow:0 0 ${selected ? '16px' : '8px'} ${color}"></div>`,
     iconSize: [size + 4, size + 4],
     iconAnchor: [(size + 4) / 2, (size + 4) / 2],
   })
@@ -37,8 +41,12 @@ const createPopup = (detection, onSelect) => {
     root.append(line)
   }
   addLine('AIS Status', statusLabel(detection.ais_status))
+  if (detection.review_state === 'PENDING_REVIEW') addLine('Record Type', 'Unverified SAR candidate; pending human review')
+  addLine('Review State', detection.review_state)
+  addLine('Polarization', detection.polarization)
+  addLine('Coastal Class', detection.coastal_classification)
   addLine('Confidence', detection.confidence)
-  addLine('Review Priority', detection.review_priority_score ?? detection.risk_score)
+  addLine('Review Priority', detection.candidate_review_priority_score ?? detection.review_priority_score ?? detection.risk_score)
 
   const button = document.createElement('button')
   button.type = 'button'
@@ -53,10 +61,11 @@ function MapLegend() {
     <div className="map-legend-control">
       <div className="map-legend">
         <h4>Map Legend</h4>
+        <div className="legend-item"><span className="legend-dot pending" />Unverified SAR candidate</div>
         <div className="legend-item"><span className="legend-dot matched" />AIS Matched</div>
         <div className="legend-item"><span className="legend-dot unmatched" />Unmatched Candidate</div>
         <div className="legend-item"><span className="legend-dot unavailable" />AIS Data Unavailable</div>
-        <div className="legend-item"><span className="legend-dot selected" />Selected Vessel</div>
+        <div className="legend-item"><span className="legend-dot selected" />Selected Detection</div>
       </div>
     </div>
   )
@@ -101,7 +110,7 @@ export default function MaritimeMap({ detections, selectedDetection, onSelectDet
       const position = [Number(detection.latitude), Number(detection.longitude)]
       bounds.push(position)
       const selected = selectedDetection?.detection_id === detection.detection_id
-      const marker = L.marker(position, { icon: markerIcon(detection.ais_status, selected) })
+      const marker = L.marker(position, { icon: markerIcon(detection, selected) })
       marker.bindPopup(createPopup(detection, (item) => selectRef.current(item)))
       marker.on('click', () => selectRef.current(detection))
       marker.addTo(layer)

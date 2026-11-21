@@ -21,7 +21,7 @@ AIS_CSV_PATH = _path_from_env("AIS_CSV_PATH", "data/sample_ais.csv")
 AIS_COVERAGE_PATH = _path_from_env("AIS_COVERAGE_PATH", "data/sample_ais_coverage.json")
 EVIDENCE_DIR = _path_from_env("ASTRAX_EVIDENCE_DIR", "var/evidence")
 MAX_EVIDENCE_BYTES = int(os.getenv("MAX_EVIDENCE_BYTES", str(10 * 1024 * 1024)))
-MAX_DETECTION_RESULTS = int(os.getenv("MAX_DETECTION_RESULTS", "500"))
+MAX_DETECTION_RESULTS = int(os.getenv("MAX_DETECTION_RESULTS", "5000"))
 
 # Demo assumptions for AIS matching (documented in the README)
 MATCH_RADIUS_KM = float(os.getenv("MATCH_RADIUS_KM", "5"))

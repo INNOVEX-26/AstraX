@@ -41,6 +41,8 @@ beforeEach(() => {
     review_required_count: 0,
     average_detector_confidence: 0.8,
     average_review_priority_score: 20,
+    pending_review_count: 1,
+    average_candidate_review_priority_score: 74.5,
   })
   api.getAisStatus.mockResolvedValue({ source_name: 'Synthetic test AIS', data_provenance: 'SYNTHETIC' })
   api.getDetectionById.mockResolvedValue({ ...liveDetection, evidence: null })
@@ -60,16 +62,15 @@ describe('dashboard data modes', () => {
     await waitFor(() => expect(screen.getByText(/Backend connected successfully/)).toBeInTheDocument())
     expect(api.getDetections).toHaveBeenCalledWith({
       ais_status: undefined,
-      min_review_priority_score: undefined,
-      limit: 500,
+      limit: 5000,
     })
     expect(screen.getAllByText('scene-1:DET-000001').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pending Human Review').length).toBeGreaterThan(0)
 
     fireEvent.change(screen.getByLabelText('AIS Status'), { target: { value: 'AIS_DATA_UNAVAILABLE' } })
     await waitFor(() => expect(api.getDetections).toHaveBeenLastCalledWith({
       ais_status: 'AIS_DATA_UNAVAILABLE',
-      min_review_priority_score: undefined,
-      limit: 500,
+      limit: 5000,
     }))
   })
 })

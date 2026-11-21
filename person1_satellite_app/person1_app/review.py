@@ -20,34 +20,74 @@ def _bbox_metrics(bbox: list[float]) -> dict[str, float]:
 
 
 def assess_detection(record: dict[str, Any]) -> dict[str, Any]:
-    """Transparent review-priority heuristic, NOT a ship classifier."""
-    confidence = max(0.0, min(1.0, float(record.get("confidence", 0.0) or 0.0)))
-    bbox = record.get("bbox_px") or [0, 0, 0, 0]
+    """Rank candidates for analyst attention; never emit a vessel probability."""
+    def finite_nonnegative(value: Any, default: float = 0.0) -> float:
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError):
+            return default
+        return parsed if math.isfinite(parsed) and parsed >= 0 else default
+
+    raw_confidence = finite_nonnegative(record.get("confidence"), default=0.0)
+    confidence = max(0.0, min(1.0, raw_confidence))
+    raw_bbox = record.get("bbox_px")
+    bbox_valid = isinstance(raw_bbox, (list, tuple)) and len(raw_bbox) == 4
+    if bbox_valid:
+        try:
+            bbox_values = [float(value) for value in raw_bbox]
+            bbox_valid = all(math.isfinite(value) for value in bbox_values)
+        except (TypeError, ValueError):
+            bbox_valid = False
+    bbox = bbox_values if bbox_valid else [0.0, 0.0, 0.0, 0.0]
     m = _bbox_metrics(bbox)
     detector_details = record.get("detector_details") or {}
-    ratio = detector_details.get("peak_to_background")
-    ratio_score = 0.0 if ratio is None else max(0.0, min(1.0, (float(ratio) - 1.0) / 12.0))
-    # Scoring is deliberately conservative and explainable; shape is only a weak prior.
-    compactness_prior = 1.0 / (1.0 + max(0.0, m["aspect_ratio"] - 1.0) / 4.0)
-    size_prior = 1.0 if 2 <= m["width_px"] <= 80 and 2 <= m["height_px"] <= 80 else 0.65
-    score = 100.0 * (0.55 * confidence + 0.30 * ratio_score + 0.10 * compactness_prior + 0.05 * size_prior)
-    if score >= 70:
-        tier = "PRIORITY_REVIEW"
-    elif score >= 45:
-        tier = "REVIEW"
+    ratio = finite_nonnegative(detector_details.get("peak_to_background"), default=0.0)
+    component_pixels = finite_nonnegative(detector_details.get("pixel_count", record.get("pixel_count")), default=0.0)
+    if component_pixels <= 0 and bbox_valid:
+        component_pixels = finite_nonnegative(m["bbox_area_px"])
+    # Log scaling keeps large CFAR ratios informative instead of saturating at 12.
+    ratio_score = min(1.0, math.log1p(ratio) / math.log1p(100.0)) if ratio > 0 else 0.0
+    area_score = min(1.0, math.log1p(component_pixels) / math.log1p(64.0)) if component_pixels > 0 else 0.0
+    compactness = min(1.0, 1.0 / max(1.0, m["aspect_ratio"])) if bbox_valid else 0.0
+    score = 100.0 * (0.55 * ratio_score + 0.25 * area_score + 0.20 * compactness)
+    if score >= 75:
+        priority, tier = "HIGH", "PRIORITY_REVIEW"
+    elif score >= 55:
+        priority, tier = "MEDIUM", "REVIEW"
     else:
-        tier = "LOW_PRIORITY"
+        priority, tier = "LOW", "LOW_PRIORITY"
+    reasons = []
+    if ratio_score >= 0.65:
+        reasons.append("stronger-than-local-background-return")
+    elif ratio_score > 0:
+        reasons.append("measurable-local-background-contrast")
+    if area_score >= 0.5:
+        reasons.append("multi-pixel-component")
+    elif component_pixels > 0:
+        reasons.append("small-component")
+    if bbox_valid and m["aspect_ratio"] >= 3:
+        reasons.append("elongated-component-shape")
+    if not reasons:
+        reasons.append("limited-or-missing-ranking-features")
     return {
         "review_score": round(score, 2),
+        "review_priority": priority,
         "review_tier": tier,
+        "review_state": "PENDING_REVIEW",
+        "human_label": None,
+        "reasons": reasons,
         "heuristic_components": {
             "detector_confidence": round(confidence, 4),
+            "detector_confidence_semantics": "source detector score; not a calibrated probability",
             "peak_to_background_score": round(ratio_score, 4),
-            "compactness_prior": round(compactness_prior, 4),
-            "size_prior": round(size_prior, 4),
+            "component_size_score": round(area_score, 4),
+            "component_pixel_count": int(component_pixels) if component_pixels.is_integer() else component_pixels,
+            "compactness_score": round(compactness, 4),
+            "geographical_screening_used_in_score": False,
+            "cross_polarization_used_in_score": False,
         },
         "bbox_metrics": m,
-        "limitations": "Review-priority heuristic only; it is not a trained ship classifier and does not establish vessel identity, legality, or AIS mismatch.",
+        "limitations": "Review-priority heuristic only; it is not a trained ship classifier, score is not a ship probability, and it does not establish vessel identity, legality, or AIS mismatch.",
     }
 
 
@@ -61,9 +101,12 @@ def review_report(input_json: str | Path, output_json: str | Path) -> dict:
     reviewed.sort(key=lambda d: d["review_assessment"]["review_score"], reverse=True)
     summary = {tier: sum(d["review_assessment"]["review_tier"] == tier for d in reviewed)
                for tier in ["PRIORITY_REVIEW", "REVIEW", "LOW_PRIORITY"]}
+    priority_summary = {priority: sum(d["review_assessment"]["review_priority"] == priority for d in reviewed)
+                        for priority in ["HIGH", "MEDIUM", "LOW"]}
     out = {**report, "review": {"method": "transparent heuristic v1", "is_ship_classifier": False,
-             "summary": summary, "detections": reviewed,
-             "warning": "Review priority is not vessel classification. Human validation against imagery is required."}}
+             "summary": summary, "priority_summary": priority_summary,
+             "review_states": {"PENDING_REVIEW": len(reviewed)}, "detections": reviewed,
+             "warning": "Review priority is not vessel classification. All candidates remain PENDING_REVIEW until an analyst labels them."}}
     dest = Path(output_json)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
@@ -83,7 +126,8 @@ def _stretch(array: np.ndarray, low_pct: float = 2, high_pct: float = 98) -> np.
 
 
 def create_review_overlay(raster_path: str | Path, detection_json: str | Path, output_image: str | Path,
-                          crops_dir: str | Path | None = None, max_side: int = 2400) -> dict:
+                          crops_dir: str | Path | None = None, max_side: int = 2400,
+                          band: int | None = None) -> dict:
     """Create a high-visibility review overlay and padded, enlarged evidence crops.
 
     Small images are enlarged (up to 4x) for readability. Pixel coordinates in
@@ -91,14 +135,19 @@ def create_review_overlay(raster_path: str | Path, detection_json: str | Path, o
     """
     raster_path = Path(raster_path)
     report = json.loads(Path(detection_json).read_text(encoding="utf-8"))
+    selected_band = band if band is not None else report.get("band", 1)
+    if isinstance(selected_band, bool) or not isinstance(selected_band, int) or selected_band < 1:
+        raise ValueError("Raster band must be a positive integer")
     out_path = Path(output_image)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     crop_dir = Path(crops_dir) if crops_dir else out_path.parent / "crops"
     crop_dir.mkdir(parents=True, exist_ok=True)
 
     with rasterio.open(raster_path) as ds:
-        band = ds.read(1, masked=True).astype(np.float32).filled(np.nan)
-        preview = _stretch(band)
+        if selected_band > ds.count:
+            raise ValueError(f"Requested raster band {selected_band} does not exist; raster has {ds.count} bands")
+        band_data = ds.read(selected_band, masked=True).astype(np.float32).filled(np.nan)
+        preview = _stretch(band_data)
         # Upscale small scenes for review, but never exceed max_side or 4x.
         scale = min(4.0, max_side / max(ds.width, ds.height))
         if scale < 1.0:
@@ -160,7 +209,7 @@ def create_review_overlay(raster_path: str | Path, detection_json: str | Path, o
             margin = max(12, int(round(max(bw, bh) * 2.0)))
             cx0, cy0 = max(0, bx0-margin), max(0, by0-margin)
             cx1, cy1 = min(ds.width, bx1+margin), min(ds.height, by1+margin)
-            crop = band[cy0:cy1, cx0:cx1]
+            crop = band_data[cy0:cy1, cx0:cx1]
             if crop.size:
                 crop_img = Image.fromarray(_stretch(crop)).convert("RGB")
                 # Aim for a useful crop size; nearest-neighbour preserves SAR pixel structure.
@@ -180,6 +229,7 @@ def create_review_overlay(raster_path: str | Path, detection_json: str | Path, o
 
     return {"status": "completed", "overlay": str(out_path.resolve()),
             "overlay_dimensions": [out_w, out_h], "preview_scale": scale,
+            "band": selected_band,
             "detection_count": len(detections), "evidence_crops_written": crop_written,
             "crops_dir": str(crop_dir.resolve()),
             "warning": "Boxes mark algorithmic candidates; they are not confirmed ships."}

@@ -1,6 +1,6 @@
 # Person 1 Satellite Application (Packages 1–6)
 
-Python CLI and library for Sentinel-1 scene preparation, ship-candidate detection, review, readiness validation, Copernicus catalogue access, and optional backend batch delivery. The six packages are implemented, but real-world accuracy and external service integrations have separate verification requirements described below.
+Python CLI and library for Sentinel-1 scene preparation, experimental maritime-candidate detection, coastline screening, analyst review, readiness validation, Copernicus catalogue access, and optional backend batch delivery. Candidate production and software integration have been exercised on a real Sentinel-1D scene; vessel identification accuracy has not been established.
 
 ## Architecture
 
@@ -12,6 +12,7 @@ Python CLI and library for Sentinel-1 scene preparation, ship-candidate detectio
 | 4 | `review` | Heuristic review priority, sorted report, raster overlay and crops |
 | 5 | `scene_validation` | Raster/metadata readiness checks and optional SNAP graph/log checks |
 | 6 | `catalogue` | Copernicus catalogue search, authenticated product ZIP download and integrity checks |
+| 7 | `coastline` | GSHHG Level-1 land mask generation and non-destructive coastal candidate screening |
 
 Typical flow: identify and inspect input → optionally preprocess a SAFE product → detect on a processed GeoTIFF → review candidates/overlay → optionally export and send a backend batch. Catalogue search/download is a separate acquisition path.
 
@@ -25,7 +26,7 @@ py -3.11 -m venv .venv-person1
 .\.venv-person1\Scripts\python.exe -m pip install -e ".[test]"
 ```
 
-Core requirements (`requirements.txt`): NumPy, Rasterio, PyProj, Pillow, and pytest. `pyproject.toml` defines pytest as the `test` extra and Ultralytics as the optional `yolo` extra. Install YOLO support with `python -m pip install -e ".[yolo]`. YOLO detection additionally requires a compatible checkpoint passed using `--weights`; model quality is not validated by this application.
+Core requirements (`requirements.txt`): NumPy, Rasterio, PyProj, Pillow, Shapely, and PyShp (`import shapefile`). `pyproject.toml` defines pytest as the `test` extra and Ultralytics as the optional `yolo` extra. Install YOLO support with `python -m pip install -e ".[yolo]"`. YOLO detection additionally requires a compatible checkpoint passed using `--weights`; model quality is not validated by this application.
 
 ESA SNAP GPT is external software and is needed only for `snap-process`. SAFE satellite data is needed for actual scene processing. Catalogue search/download and backend posting require network/service availability; the rest of the CLI works offline subject to local files and installed optional dependencies.
 
@@ -41,13 +42,16 @@ Run from this directory: `python -m person1_app --help`. Install also exposes `p
 | `scene-footprint` | Inspect a real Sentinel-1 SAFE ZIP and preview the footprint/50 km centre-fit area |
 | `roi-process` | Validate and preprocess a selected 50 km × 50 km coastal ROI at 10 m |
 | `detect` | CFAR (default) or YOLO on a raster; tile, threshold, scale, weights, and output configurable |
-| `review`, `overlay` | Score/sort candidate review priority; draw raster overlay and crops |
+| `review`, `overlay` | Score/sort candidate review priority; draw band-aware raster overlay and crops |
+| `prepare-gshhg`, `screen-detections` | Explicitly prepare GSHHG 2.3.7 and annotate detections with land/coastline context |
 | `validate-scene` | Check raster, metadata, value scale, and optionally SNAP graph/log |
 | `search-scenes` | Search Sentinel-1 catalogue by bbox, dates and product type |
 | `download-scene` | Download a catalogue product ZIP and verify archive/manifest |
 | `export-batch`, `send-batch`, `retry-pending` | Convert, deliver, and retry API batches |
 
 Use each command's `--help` for full options. `snap-process --gpt` accepts the GPT executable path (or it must be on PATH); select a suitable `--target-crs` for the scene rather than assuming the Chennai-area default. `MARITIME_BACKEND_URL` configures the backend base URL (default `http://127.0.0.1:8000`). Catalogue search targets the public Copernicus Data Space catalogue. Download prompts for a username/password when `CDSE_ACCESS_TOKEN` is absent; the access token is process-local and not persisted.
+
+See [Land and coastline screening](docs/LAND_AND_COASTLINE_SCREENING.md) for the GSHHG data source, download, license, mask classes, screening usage, and VV/VH evidence overlays.
 
 ### SNAP resource controls and completion records
 
@@ -86,17 +90,17 @@ SNAP can require network access for orbit/DEM resources and substantial runtime/
 
 ## Detection output
 
-`detect` writes a JSON report with report status, source input and scene ID, detector, detection count, and detections. Each candidate includes a generated `detection_id`, source file, band, pixel bounding box `[x_min,y_min,x_max,y_max]`, center pixel, raster-coordinate center/map bounding box, optional WGS84 footprint polygon, CRS, detector confidence/details, and optional evidence crop path. Missing raster CRS prevents WGS84 footprint output. Evidence crops are local NPY arrays, not backend-hosted evidence. Review output adds a heuristic score, tier, and component details; it does not turn a candidate into a confirmed vessel.
+`detect` writes a JSON report with report status, source input and scene ID, detector, detection count, and detections. Each candidate includes a generated `detection_id`, source file, band, pixel bounding box `[x_min,y_min,x_max,y_max]`, center pixel, raster-coordinate center/map bounding box, optional WGS84 footprint polygon, CRS, detector confidence/details, and optional evidence crop path. Missing raster CRS prevents WGS84 footprint output. Numerical detector crops are local NPY arrays; the overlay command creates PNG review crops that can be uploaded with a batch. Review output adds a transparent ranking aid; it does not turn a candidate into a confirmed vessel.
 
 CFAR is a bright-return candidate detector and can flag clutter, coastlines, and infrastructure. Its auto input-scale choice is a heuristic; specify `linear` or `db` when units are known. YOLO requires optional Ultralytics and appropriate model weights. Neither detector is certified against ground truth here. Human image review is required.
 
 ## Backend integration contract
 
-`export-batch` converts a detector report into schema version `1.0` JSON for `POST /api/v1/detections/bulk`. The batch includes `batch_id`, scene metadata, detector metadata, detections, creation time and source report. Supply verified scene fields with `--scene-metadata`; otherwise values may be `UNKNOWN`/null. Provenance is `REAL`, `SYNTHETIC`, or `UNKNOWN` and defaults to `UNKNOWN`. `evidence_id` is null; evidence upload is not implemented. `send-batch` posts JSON to the configured backend. Network failures and retryable HTTP errors are retained under `outputs/pending_batches`; 400/401/403/404 are retained as `failed_http` without automatic transient retry. 408/429/5xx remain retryable. `retry-pending` attempts queue files and removes a file only after success. Configure backend availability and authentication expectations with the backend operator; this client currently defines no auth mechanism or idempotency contract. A lost response can therefore leave duplicate-submission risk.
+`export-batch` converts a detector report into schema version `1.0` JSON for `POST /api/v1/detections/bulk`. It preserves source detection IDs and uses a polarization-scoped backend ID when a report identifies Band 1 (VV) or Band 2 (VH). Coastal classification and the satellite review-priority heuristic are separate fields from backend AIS/risk scoring. New candidate ingestion accepts `PENDING_REVIEW` only and sets `cfar_confirmed=false`. Supply verified scene fields with `--scene-metadata`; provenance is `REAL`, `SYNTHETIC`, or `UNKNOWN` and defaults to `UNKNOWN`. PNG evidence is uploaded before batch ingestion. Replaying the same `batch_id` and payload is idempotent. Network failures and retryable HTTP errors are retained in a local pending directory; configure only an explicitly approved backend endpoint. The real-scene integration exercise described in `docs/REAL_SCENE_VALIDATION_20261121.md` used an isolated local SQLite backend with zero AIS records and no declared coverage.
 
 ## Synthetic versus real data
 
-Automated tests use synthetic rasters, minimal fake SAFE structures, mocked HTTP responses, and fake YOLO outputs. These validate software behavior only. `scripts/create_synthetic_sar_scene.py` also creates test imagery, not satellite data. Real detections require a genuine scene, known preprocessing/calibration, and suitable detector configuration; reliable performance additionally requires validation against labeled real SAR scenes. The checked-in example SNAP graph is not proof that SNAP ran successfully on the associated scene.
+Automated tests use synthetic rasters, minimal fake SAFE structures, mocked HTTP responses, and fake YOLO outputs. These validate software behavior only. `scripts/create_synthetic_sar_scene.py` also creates test imagery, not satellite data. Candidate B is a real Sentinel-1D GRD scene processed through SNAP; this establishes imagery provenance only. Reliable performance and vessel identity still require independently labelled real SAR scenes. The current experiment used no real AIS records and made no AIS correlation claims.
 
 ## Tests
 
@@ -110,10 +114,14 @@ Run a package subset with `python -m pytest tests/test_package6.py`. Tests mock 
 
 ## Current limitations
 
-- No demonstrated real-scene end-to-end validation or ground-truth detection evaluation.
-- SNAP execution depends on the installed SNAP version, GPT, orbit/DEM resources, and suitable CRS; automated tests verify graph/subprocess behavior, not actual SNAP output quality.
+- Real-scene processing, GSHHG screening, overlays, and isolated backend ingestion have been run for Candidate B; no human-labelled ground truth is available, so precision, recall, F1, and accuracy remain unavailable.
+- SNAP execution depends on the installed SNAP version, GPT, orbit/DEM resources, and suitable CRS. Candidate B's recorded SNAP run completed, and its native TIFF and BigTIFF derivative passed exact blockwise pixel comparison; this does not establish detector quality.
 - CFAR is not a ship classifier; YOLO is only an adapter and requires suitable external model weights.
 - Scene readiness checks are validation aids, not proof of scientific calibration or detection quality.
-- No vessel identity, AIS matching, risk score, illegality determination, or evidence hosting.
+- No confirmed vessel identity, no real-scene AIS correlation, and no illegality determination. The local backend's AIS-unavailable state is not an AIS mismatch.
 - Catalogue/download and backend operations depend on external service/network availability and credentials where applicable.
-- Backend delivery has no documented idempotency key support; uncertain outcomes may be submitted more than once.
+- GSHHG version 2.3.7 is documented as a 2017 release; local shoreline results are approximate and can be outdated.
+
+## Reproducible real-scene, CFAR and analyst workflows
+
+See [the Candidate B experiment report](docs/REAL_SCENE_VALIDATION_20261121.md), [the controlled CFAR study](docs/CFAR_EXPERIMENTS_AND_LIMITATIONS.md), [the analyst annotation and isolated backend workflow](docs/ANALYST_REVIEW_AND_BACKEND.md), and [land/coastline screening instructions](docs/LAND_AND_COASTLINE_SCREENING.md). These documents distinguish software-tested, real-data-tested, manually reviewed, and ground-truth-validated results.

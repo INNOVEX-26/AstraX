@@ -69,6 +69,14 @@ def _to_out(batch: Batch, d: Detection) -> DetectionOut:
         repeat_count=d.repeat_count,
         geolocation_quality=d.geolocation_quality,
         bbox_pixels=d.bbox_pixels,
+        polarization=d.polarization,
+        coastal_classification=d.coastal_classification,
+        shoreline_distance_m=d.shoreline_distance_m,
+        candidate_review_priority_score=d.candidate_review_priority_score,
+        candidate_review_priority=d.candidate_review_priority,
+        candidate_review_breakdown=d.candidate_review_breakdown,
+        candidate_review_reasons=d.candidate_review_reasons or [],
+        review_state=d.review_state,
         ais_status=d.ais_status,
         ais_status_reason=d.ais_status_reason,
         ais_source=d.ais_source,
@@ -110,6 +118,14 @@ def _detection_detail(batch: Batch, d: Detection, db: Session) -> dict:
         "components": d.risk_breakdown,
         "reasons": d.risk_reasons or [],
         "interpretation": "Review-priority heuristic; not a probability of illegal activity.",
+    }
+    out["candidate_review_explanation"] = {
+        "score": d.candidate_review_priority_score,
+        "priority": d.candidate_review_priority,
+        "components": d.candidate_review_breakdown,
+        "reasons": d.candidate_review_reasons or [],
+        "state": d.review_state,
+        "interpretation": "Imported candidate review aid; pending human assessment, not target identity.",
     }
     out["evidence"] = _evidence_metadata(db, d.evidence_id)
     return out
@@ -214,6 +230,14 @@ def ingest_bulk(
             risk_reasons=score.reasons,
             review_label=score.review_label,
             risk_breakdown=score.breakdown,
+            polarization=item.polarization,
+            coastal_classification=item.coastal_classification,
+            shoreline_distance_m=item.shoreline_distance_m,
+            candidate_review_priority_score=item.review_priority_score,
+            candidate_review_priority=item.review_priority,
+            candidate_review_breakdown=item.review_priority_breakdown,
+            candidate_review_reasons=item.review_reasons,
+            review_state="PENDING_REVIEW",
         ))
     db.add(batch)
     try:
@@ -232,6 +256,9 @@ def ingest_bulk(
 def list_detections(
     batch_id: Optional[str] = None,
     ais_status: Optional[str] = None,
+    polarization: Optional[str] = Query(default=None, pattern="^(VV|VH)$"),
+    coastal_classification: Optional[str] = Query(default=None, pattern="^(LAND|SHORELINE_ZONE|OPEN_WATER|UNCLASSIFIED|OUTSIDE_RASTER)$"),
+    review_state: Optional[str] = Query(default=None, pattern="^PENDING_REVIEW$"),
     min_risk: Optional[int] = Query(default=None, ge=0, le=100, deprecated=True),
     min_review_priority_score: Optional[int] = Query(default=None, ge=0, le=100),
     limit: int = Query(default=100, ge=1, le=MAX_DETECTION_RESULTS),
@@ -245,6 +272,12 @@ def list_detections(
         stmt = stmt.where(Detection.batch_id == batch_id)
     if ais_status:
         stmt = stmt.where(Detection.ais_status == ais_status)
+    if polarization:
+        stmt = stmt.where(Detection.polarization == polarization)
+    if coastal_classification:
+        stmt = stmt.where(Detection.coastal_classification == coastal_classification)
+    if review_state:
+        stmt = stmt.where(Detection.review_state == review_state)
     if threshold is not None:
         stmt = stmt.where(Detection.risk_score >= threshold)
     rows = db.execute(stmt.limit(limit + 1)).all()
@@ -270,13 +303,19 @@ def get_detection(detection_id: str, db: Session = Depends(get_db)):
 @router.get("/metrics/summary", response_model=SummaryOut)
 def metrics_summary(db: Session = Depends(get_db)):
     total = db.scalar(select(func.count()).select_from(Detection)) or 0
-    rows = db.execute(select(Detection.ais_status, Detection.review_label, Detection.risk_score, Detection.confidence)).all()
+    rows = db.execute(select(
+        Detection.ais_status, Detection.review_label, Detection.risk_score, Detection.confidence,
+        Detection.review_state, Detection.candidate_review_priority, Detection.candidate_review_priority_score,
+    )).all()
     status_counts = {"AIS_MATCHED": 0, "UNMATCHED_CANDIDATE": 0, AIS_DATA_UNAVAILABLE: 0}
     review_required = 0
     distribution = {"0-24": 0, "25-49": 0, "50-74": 0, "75-100": 0, "unknown": 0}
     confidences = []
     review_scores = []
-    for status, label, score, confidence in rows:
+    candidate_review_scores = []
+    candidate_priority_counts = {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+    pending_review_count = 0
+    for status, label, score, confidence, review_state, candidate_priority, candidate_score in rows:
         if status in status_counts:
             status_counts[status] += 1
         if label == REVIEW_REQUIRED:
@@ -295,6 +334,11 @@ def metrics_summary(db: Session = Depends(get_db)):
             confidences.append(confidence)
         if score is not None:
             review_scores.append(score)
+        if review_state == "PENDING_REVIEW":
+            pending_review_count += 1
+        candidate_priority_counts[candidate_priority if candidate_priority in {"HIGH", "MEDIUM", "LOW"} else "UNKNOWN"] += 1
+        if candidate_score is not None:
+            candidate_review_scores.append(candidate_score)
     provenance_rows = db.execute(
         select(Batch.data_provenance, func.count(Detection.id))
         .join(Detection, Detection.batch_id == Batch.batch_id).group_by(Batch.data_provenance)
@@ -308,8 +352,11 @@ def metrics_summary(db: Session = Depends(get_db)):
         unmatched_candidate_count=status_counts["UNMATCHED_CANDIDATE"],
         ais_unavailable_count=status_counts[AIS_DATA_UNAVAILABLE],
         review_required_count=review_required,
+        pending_review_count=pending_review_count,
         average_detector_confidence=(sum(confidences) / len(confidences) if confidences else None),
         average_review_priority_score=(sum(review_scores) / len(review_scores) if review_scores else None),
+        average_candidate_review_priority_score=(sum(candidate_review_scores) / len(candidate_review_scores) if candidate_review_scores else None),
         review_priority_distribution=distribution,
+        candidate_review_priority_distribution=candidate_priority_counts,
         observations_by_provenance=provenance_counts,
     )

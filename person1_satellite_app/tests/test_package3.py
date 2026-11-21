@@ -66,6 +66,30 @@ def test_export_does_not_invent_scene_metadata(tmp_path):
     assert b['scene']['data_provenance']=='UNKNOWN'
 
 
+def test_polarization_export_keeps_source_id_and_namespaces_backend_id(tmp_path):
+    records = [{
+        'detection_id': 'DET-000001', 'latitude': 13.0, 'longitude': 80.0,
+        'confidence': 0.8, 'bbox_px': [1, 2, 4, 5],
+        'coastal_screening': {'classification': 'OPEN_WATER', 'distance_to_coastline_m': 2345.0},
+    }]
+    assessment = {'review_score': 64.5, 'review_priority': 'MEDIUM',
+                  'heuristic_components': {'ratio_score': 0.5}, 'reasons': ['small-component']}
+    vv = export_batch({'input': 'scene.tif', 'scene_id': 'same-scene', 'band': 1, 'detections': records,
+                       'review': {'detections': [{'detection_id': 'DET-000001', 'review_assessment': assessment}]}},
+                      tmp_path / 'vv.json', {'batch_id': 'vv-batch'}, 'REAL', tmp_path / 'evidence')
+    vh = export_batch({'input': 'scene.tif', 'scene_id': 'same-scene', 'band': 2, 'detections': records,
+                       'review': {'detections': [{'detection_id': 'DET-000001', 'review_assessment': assessment}]}},
+                      tmp_path / 'vh.json', {'batch_id': 'vh-batch'}, 'REAL', tmp_path / 'evidence')
+    vvd, vhd = vv['detections'][0], vh['detections'][0]
+    assert vvd['source_detection_id'] == vhd['source_detection_id'] == 'DET-000001'
+    assert vvd['detection_id'] != vhd['detection_id']
+    assert vvd['polarization'] == 'VV' and vhd['polarization'] == 'VH'
+    assert vvd['coastal_classification'] == 'OPEN_WATER'
+    assert vvd['review_priority_score'] == 64.5
+    assert vvd['review_priority_breakdown'] == {'ratio_score': 0.5}
+    assert vvd['review_state'] == 'PENDING_REVIEW'
+
+
 def test_export_reads_geotiff_footprint_when_available(tmp_path):
     import numpy as np
     import rasterio

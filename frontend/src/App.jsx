@@ -104,6 +104,11 @@ function App() {
     // Filters
     const [aisFilter, setAisFilter] = useState('ALL');
     const [minReviewScore, setMinReviewScore] = useState(0);
+    const [polarizationFilter, setPolarizationFilter] = useState('ALL');
+    const [coastalFilter, setCoastalFilter] = useState('ALL');
+    const [reviewStateFilter, setReviewStateFilter] = useState('ALL');
+    const [detectorFilter, setDetectorFilter] = useState('ALL');
+    const [sceneFilter, setSceneFilter] = useState('ALL');
 
     // Selected vessel
     const [selectedVessel, setSelectedVessel] = useState(null);
@@ -126,7 +131,7 @@ function App() {
         try {
             await checkBackendHealth();
             const [result, summary, aisStatus] = await Promise.all([
-                getDetections({ ...filters, limit: 500 }),
+                getDetections({ ...filters, limit: 5000 }),
                 getSummary(),
                 getAisStatus()
             ]);
@@ -164,8 +169,7 @@ function App() {
             return;
         }
         void refreshLiveData({
-            ais_status: aisFilter === 'ALL' ? undefined : aisFilter,
-            min_review_priority_score: minReviewScore || undefined
+            ais_status: aisFilter === 'ALL' ? undefined : aisFilter
         });
     };
 
@@ -220,8 +224,8 @@ function App() {
     ).length;
 
     const reviewRequired = dataMode === 'LIVE'
-        ? liveSummary?.review_required_count ?? null
-        : detections.filter(vessel => (vessel.review_priority_score ?? vessel.risk_score ?? 0) >= 50).length;
+        ? liveSummary?.pending_review_count ?? null
+        : detections.filter(vessel => vessel.review_state === 'PENDING_REVIEW').length;
 
     // Average confidence
     const confidenceValues = detections
@@ -242,15 +246,15 @@ function App() {
     // Average review score
     const reviewScoreValues = detections
         .filter(vessel =>
-            (vessel.review_priority_score ?? vessel.risk_score) !== null &&
-            (vessel.review_priority_score ?? vessel.risk_score) !== undefined &&
-            (vessel.review_priority_score ?? vessel.risk_score) !== ''
+            (vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score) !== null &&
+            (vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score) !== undefined &&
+            (vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score) !== ''
         )
-        .map(vessel => Number(vessel.review_priority_score ?? vessel.risk_score))
+        .map(vessel => Number(vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score))
         .filter(value => Number.isFinite(value));
 
     const averageReviewScore = dataMode === 'LIVE'
-        ? liveSummary?.average_review_priority_score ?? null
+        ? liveSummary?.average_candidate_review_priority_score ?? null
         : reviewScoreValues.length
             ? reviewScoreValues.reduce((sum, value) => sum + value, 0) / reviewScoreValues.length
             : null;
@@ -262,7 +266,7 @@ function App() {
             aisFilter === 'ALL' ||
             vessel.ais_status === aisFilter;
 
-        const score = vessel.review_priority_score ?? vessel.risk_score;
+        const score = vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score;
         const hasValidScore = score !== null && score !== undefined && score !== '' && Number.isFinite(Number(score));
 
         const matchesScore =
@@ -272,7 +276,13 @@ function App() {
                 Number(score) >= minReviewScore
             );
 
-        return matchesAIS && matchesScore;
+        const matchesPolarization = polarizationFilter === 'ALL' || vessel.polarization === polarizationFilter;
+        const matchesCoastal = coastalFilter === 'ALL' || vessel.coastal_classification === coastalFilter;
+        const matchesReviewState = reviewStateFilter === 'ALL' || vessel.review_state === reviewStateFilter;
+        const matchesDetector = detectorFilter === 'ALL' || vessel.detector === detectorFilter;
+        const matchesScene = sceneFilter === 'ALL' || vessel.scene_id === sceneFilter;
+
+        return matchesAIS && matchesScore && matchesPolarization && matchesCoastal && matchesReviewState && matchesDetector && matchesScene;
     });
 
     // Valid map detections
@@ -288,6 +298,11 @@ function App() {
     const resetFilters = () => {
         setAisFilter('ALL');
         setMinReviewScore(0);
+        setPolarizationFilter('ALL');
+        setCoastalFilter('ALL');
+        setReviewStateFilter('ALL');
+        setDetectorFilter('ALL');
+        setSceneFilter('ALL');
         if (dataMode === 'LIVE') {
             void refreshLiveData({});
         }
@@ -322,7 +337,7 @@ function App() {
                             handleNavigation('map');
                         }}
                     >
-                        Vessel Map
+                        {dataMode === 'LIVE' ? 'Candidate Map' : 'Vessel Map'}
                     </a>
 
                     <a
@@ -333,7 +348,7 @@ function App() {
                             handleNavigation('detections');
                         }}
                     >
-                        Detections
+                        {dataMode === 'LIVE' ? 'Candidates' : 'Detections'}
                     </a>
 
                     <a
@@ -544,7 +559,7 @@ function App() {
                     </div>
 
                     <div className="stat-card">
-                        <h3>Review Required</h3>
+                        <h3>Pending Human Review</h3>
                         <h2>{showValue(reviewRequired)}</h2>
                     </div>
 
@@ -552,6 +567,42 @@ function App() {
 
                 {/* Filters */}
                 <section className="filters-container">
+
+                    <div className="filter-group">
+                        <label htmlFor="polarization-filter">Polarization</label>
+                        <select id="polarization-filter" value={polarizationFilter} onChange={(e) => setPolarizationFilter(e.target.value)}>
+                            <option value="ALL">All</option><option value="VV">VV</option><option value="VH">VH</option>
+                        </select>
+                    </div>
+
+                    <div className="filter-group">
+                        <label htmlFor="coastal-filter">Coastal Classification</label>
+                        <select id="coastal-filter" value={coastalFilter} onChange={(e) => setCoastalFilter(e.target.value)}>
+                            <option value="ALL">All</option><option value="OPEN_WATER">Open water</option>
+                            <option value="SHORELINE_ZONE">Shoreline zone</option><option value="LAND">Land</option>
+                        </select>
+                    </div>
+
+                    <div className="filter-group">
+                        <label htmlFor="review-state-filter">Human Review State</label>
+                        <select id="review-state-filter" value={reviewStateFilter} onChange={(e) => setReviewStateFilter(e.target.value)}>
+                            <option value="ALL">All</option><option value="PENDING_REVIEW">Pending review</option>
+                        </select>
+                    </div>
+
+                    <div className="filter-group">
+                        <label htmlFor="detector-filter">Detector</label>
+                        <select id="detector-filter" value={detectorFilter} onChange={(e) => setDetectorFilter(e.target.value)}>
+                            <option value="ALL">All</option>{[...new Set(detections.map((item) => item.detector).filter(Boolean))].sort().map((value) => <option key={value} value={value}>{value}</option>)}
+                        </select>
+                    </div>
+
+                    <div className="filter-group">
+                        <label htmlFor="scene-filter">Scene</label>
+                        <select id="scene-filter" value={sceneFilter} onChange={(e) => setSceneFilter(e.target.value)}>
+                            <option value="ALL">All</option>{[...new Set(detections.map((item) => item.scene_id).filter(Boolean))].sort().map((value) => <option key={value} value={value}>{value}</option>)}
+                        </select>
+                    </div>
 
                     <div className="filter-group">
 
@@ -567,8 +618,7 @@ function App() {
                                 setAisFilter(value);
                                 if (dataMode === 'LIVE') {
                                     void refreshLiveData({
-                                        ais_status: value === 'ALL' ? undefined : value,
-                                        min_review_priority_score: minReviewScore || undefined
+                                        ais_status: value === 'ALL' ? undefined : value
                                     });
                                 }
                             }}
@@ -607,11 +657,6 @@ function App() {
 
                                 if (inputValue === '') {
                                     setMinReviewScore(0);
-                                    if (dataMode === 'LIVE') {
-                                        void refreshLiveData({
-                                            ais_status: aisFilter === 'ALL' ? undefined : aisFilter
-                                        });
-                                    }
                                     return;
                                 }
 
@@ -621,12 +666,6 @@ function App() {
                                 );
 
                                 setMinReviewScore(value);
-                                if (dataMode === 'LIVE') {
-                                    void refreshLiveData({
-                                        ais_status: aisFilter === 'ALL' ? undefined : aisFilter,
-                                        min_review_priority_score: value || undefined
-                                    });
-                                }
                             }}
                         />
 
@@ -644,7 +683,7 @@ function App() {
                 {/* Vessel Map */}
                 <section className="map-section" id="map">
 
-                    <h2>Vessel Detection Map</h2>
+                    <h2>{dataMode === 'LIVE' ? 'Maritime Candidate Map' : 'Vessel Detection Map'}</h2>
 
                     <div className="map-container">
 
@@ -680,7 +719,7 @@ function App() {
                     id="detections"
                 >
 
-                    <h2>Vessel Detections</h2>
+                    <h2>{dataMode === 'LIVE' ? 'Maritime Candidates' : 'Vessel Detections'}</h2>
 
                     <div className="table-wrapper">
 
@@ -689,6 +728,8 @@ function App() {
                             <thead>
                                 <tr>
                                     <th>Detection ID</th>
+                                    <th>Polarization</th>
+                                    <th>Coastal Class</th>
                                     <th>Acquisition Time</th>
                                     <th>Latitude</th>
                                     <th>Longitude</th>
@@ -717,6 +758,8 @@ function App() {
                                     >
 
                                         <td>{showValue(vessel.detection_id)}</td>
+                                        <td>{showValue(vessel.polarization)}</td>
+                                        <td>{showValue(vessel.coastal_classification)}</td>
 
                                         <td>{formatTimestamp(vessel.acquisition_time_utc)}</td>
 
@@ -736,7 +779,7 @@ function App() {
                                             </span>
                                         </td>
 
-                                        <td>{showValue(vessel.review_priority_score ?? vessel.risk_score)}</td>
+                                        <td>{showValue(vessel.candidate_review_priority_score ?? vessel.review_priority_score ?? vessel.risk_score)}</td>
 
                                         <td>{showValue(vessel.scene_data_provenance)}</td>
 
@@ -748,7 +791,7 @@ function App() {
                                 {filteredDetections.length === 0 && (
                                     <tr>
                                         <td
-                                            colSpan="8"
+                                            colSpan="10"
                                             style={{
                                                 textAlign: 'center',
                                                 padding: '25px'
@@ -797,7 +840,7 @@ function App() {
 
                         <div className="details-header">
 
-                            <h2>Vessel Details</h2>
+                            <h2>Detection Details</h2>
 
                             <button
                                 onClick={() => setSelectedVessel(null)}
@@ -808,6 +851,8 @@ function App() {
                         </div>
 
                         {detailError && <p className="connection-error">{detailError}</p>}
+
+                        {selectedVessel.review_state === 'PENDING_REVIEW' && <p className="review-note"><strong>Unverified SAR candidate:</strong> pending analyst review. This record is not a confirmed vessel.</p>}
 
                         <h3>Detection Information</h3>
 
@@ -844,6 +889,10 @@ function App() {
                                 <strong>Detector:</strong>{' '}
                                 {showValue(selectedVessel.detector)}
                             </p>
+
+                            <p><strong>Polarization:</strong> {showValue(selectedVessel.polarization)}</p>
+                            <p><strong>Land / shoreline class:</strong> {showValue(selectedVessel.coastal_classification)}</p>
+                            <p><strong>Distance to coastline:</strong> {selectedVessel.shoreline_distance_m == null ? 'Not available' : `${selectedVessel.shoreline_distance_m} m`}</p>
 
                             <p>
                                 <strong>Detector Version / Model:</strong>{' '}
@@ -926,8 +975,11 @@ function App() {
 
                             <p>
                                 <strong>Review-Priority Score:</strong>{' '}
-                                {showValue(selectedVessel.review_priority_score ?? selectedVessel.risk_score)}
+                                {showValue(selectedVessel.candidate_review_priority_score ?? selectedVessel.review_priority_score ?? selectedVessel.risk_score)}
                             </p>
+
+                            <p><strong>Review state:</strong> {showValue(selectedVessel.review_state)}</p>
+                            <p><strong>Review priority:</strong> {showValue(selectedVessel.candidate_review_priority)}</p>
 
                             <p>
                                 <strong>Review Label:</strong>{' '}

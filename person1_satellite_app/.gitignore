@@ -8,6 +8,7 @@ __pycache__/
 data/satellite/raw/**
 data/satellite/processed/**
 data/dataset/**
+data/geospatial/gshhg/**
 ml/weights/**
 outputs/evidence/**
 outputs/previews/**

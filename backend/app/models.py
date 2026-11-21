@@ -49,6 +49,14 @@ class Detection(Base):
     repeat_count: Mapped[int] = mapped_column(Integer)
     geolocation_quality: Mapped[str] = mapped_column(String)
     evidence_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    polarization: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    coastal_classification: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    shoreline_distance_m: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    candidate_review_priority_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    candidate_review_priority: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    candidate_review_breakdown: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    candidate_review_reasons: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    review_state: Mapped[str] = mapped_column(String, default="PENDING_REVIEW")
 
     # --- filled in by the backend (never accepted from clients) ---
     ais_status: Mapped[Optional[str]] = mapped_column(String, nullable=True)

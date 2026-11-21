@@ -30,6 +30,32 @@ def test_review_report_sorts_and_summarizes(tmp_path):
     assert out.exists()
     assert r["review"]["detections"][0]["detection_id"] == "high"
     assert sum(r["review"]["summary"].values()) == 2
+    assert sum(r["review"]["priority_summary"].values()) == 2
+    assert r["review"]["review_states"] == {"PENDING_REVIEW": 2}
+
+
+def test_review_priority_is_continuous_explainable_and_not_probability():
+    base = {"bbox_px": [0, 0, 3, 3], "detector_details": {"pixel_count": 4}}
+    score_12 = assess_detection({**base, "detector_details": {"pixel_count": 4, "peak_to_background": 12}})
+    score_120 = assess_detection({**base, "detector_details": {"pixel_count": 4, "peak_to_background": 120}})
+    assert score_120["review_score"] > score_12["review_score"]
+    assert score_120["review_state"] == "PENDING_REVIEW"
+    assert score_120["human_label"] is None
+    assert score_120["heuristic_components"]["geographical_screening_used_in_score"] is False
+    assert "not a ship probability" in score_120["limitations"]
+
+
+def test_review_priority_handles_missing_invalid_values_and_stable_ties():
+    missing = assess_detection({"confidence": float("nan"), "bbox_px": [0, "bad", 2]})
+    assert missing["review_score"] == 0
+    assert missing["review_priority"] == "LOW"
+    assert missing["reasons"]
+
+    source = {"detections": [
+        {"detection_id": "first", "bbox_px": [0, 0, 4, 2], "detector_details": {"peak_to_background": 5}},
+        {"detection_id": "second", "bbox_px": [0, 0, 4, 2], "detector_details": {"peak_to_background": 5}},
+    ]}
+    assert assess_detection(source["detections"][0])["review_score"] == assess_detection(source["detections"][1])["review_score"]
 
 
 def test_overlay_and_crops(tmp_path):

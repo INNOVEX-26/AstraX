@@ -102,6 +102,13 @@ def export_batch(detection_report: dict, output_path: str | Path, scene_metadata
     skipped = []
     evidence_manifest = {}
     evidence_root = Path(evidence_dir).resolve()
+    report_band = detection_report.get('band')
+    polarization = {1: 'VV', 2: 'VH'}.get(report_band)
+    report_assessments = {
+        str(item.get('detection_id')): item.get('review_assessment')
+        for item in (detection_report.get('review') or {}).get('detections', [])
+        if item.get('detection_id') and item.get('review_assessment')
+    }
     for i, d in enumerate(raw_dets, 1):
         try:
             lat, lon = float(d.get('latitude')), float(d.get('longitude'))
@@ -116,7 +123,12 @@ def export_batch(detection_report: dict, output_path: str | Path, scene_metadata
         pixels = d.get('bbox_px')
         details = d.get('detector_details') or {}
         source_id = str(d.get('detection_id') or f'DET-{i:06d}')
-        detection_id = _global_detection_id(str(scene['scene_id']), source_id)
+        # VV and VH reports may reuse their local IDs. Keep the original source ID
+        # intact while namespacing backend IDs by polarization for global uniqueness.
+        scoped_id = f'{source_id}:{polarization}' if polarization else source_id
+        detection_id = _global_detection_id(str(scene['scene_id']), scoped_id)
+        coastal = d.get('coastal_screening') or {}
+        assessment = d.get('review_assessment') or report_assessments.get(source_id) or {}
         exported = {
             'detection_id': detection_id,
             'source_detection_id': source_id,
@@ -131,6 +143,14 @@ def export_batch(detection_report: dict, output_path: str | Path, scene_metadata
                 bool(d.get('geolocation_transform_error')),
             ),
             'evidence_id': None,
+            'polarization': polarization,
+            'coastal_classification': coastal.get('classification'),
+            'shoreline_distance_m': coastal.get('distance_to_coastline_m'),
+            'review_priority_score': assessment.get('review_score'),
+            'review_priority': assessment.get('review_priority'),
+            'review_priority_breakdown': assessment.get('heuristic_components'),
+            'review_reasons': assessment.get('reasons', []),
+            'review_state': 'PENDING_REVIEW',
         }
         footprint = d.get('footprint_geojson')
         if footprint is not None:

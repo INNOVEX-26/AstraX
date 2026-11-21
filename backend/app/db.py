@@ -30,6 +30,14 @@ def _migrate_sqlite_schema(target_engine=engine) -> None:
         "nearest_ais_mmsi": "VARCHAR",
         "ais_interpolation_applied": "BOOLEAN",
         "ais_interpolation_uncertainty_km": "FLOAT",
+        "polarization": "VARCHAR",
+        "coastal_classification": "VARCHAR",
+        "shoreline_distance_m": "FLOAT",
+        "candidate_review_priority_score": "FLOAT",
+        "candidate_review_priority": "VARCHAR",
+        "candidate_review_breakdown": "JSON",
+        "candidate_review_reasons": "JSON",
+        "review_state": "VARCHAR NOT NULL DEFAULT 'PENDING_REVIEW'",
     }
     missing = {name: type_sql for name, type_sql in additions.items() if name not in detection_columns}
     if missing:

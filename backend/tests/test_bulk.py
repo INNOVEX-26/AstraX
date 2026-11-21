@@ -32,6 +32,44 @@ def test_sample_batch_accepted(client, batch):
     assert [d["detection_id"] for d in body["detections"]] == [
         "SYNTH-SHIP-001", "SYNTH-SHIP-002", "SYNTH-SHIP-003",
     ]
+    assert all(d["review_state"] == "PENDING_REVIEW" for d in body["detections"])
+
+
+def test_real_candidate_metadata_round_trips_and_filters(client, batch):
+    batch["batch_id"] = "real-candidate-metadata"
+    batch["scene"]["data_provenance"] = "REAL"
+    detection = batch["detections"][0]
+    detection["source_detection_id"] = detection["detection_id"]
+    detection.update({
+        "polarization": "VH",
+        "coastal_classification": "SHORELINE_ZONE",
+        "shoreline_distance_m": 463.2,
+        "review_priority_score": 62.5,
+        "review_priority": "MEDIUM",
+        "review_priority_breakdown": {"component_size_score": 0.5},
+        "review_reasons": ["multi-pixel-component"],
+        "review_state": "PENDING_REVIEW",
+    })
+    response = client.post(URL, json=batch)
+    assert response.status_code == 201, response.text
+    row = response.json()["detections"][0]
+    assert row["source_detection_id"] == detection["source_detection_id"]
+    assert row["polarization"] == "VH"
+    assert row["coastal_classification"] == "SHORELINE_ZONE"
+    assert row["candidate_review_priority_score"] == 62.5
+    assert row["candidate_review_priority"] == "MEDIUM"
+    assert row["review_state"] == "PENDING_REVIEW"
+    assert client.get("/api/v1/detections", params={"polarization": "VH", "coastal_classification": "SHORELINE_ZONE", "review_state": "PENDING_REVIEW"}).json()["count"] == 1
+    assert client.get(f"/api/v1/detections/{row['detection_id']}").json()["candidate_review_explanation"]["state"] == "PENDING_REVIEW"
+    summary = client.get("/api/v1/metrics/summary").json()
+    assert summary["pending_review_count"] == 3
+    assert summary["average_candidate_review_priority_score"] == 62.5
+    assert summary["candidate_review_priority_distribution"] == {"HIGH": 0, "MEDIUM": 1, "LOW": 0, "UNKNOWN": 2}
+
+
+def test_backend_rejects_any_client_confirmed_review_state(client, batch):
+    batch["detections"][0]["review_state"] = "CONFIRMED_BY_ANALYST"
+    assert_error(client.post(URL, json=batch), 422, "VALIDATION_ERROR")
 
 
 def test_detections_are_stored(client, session_factory, batch):
