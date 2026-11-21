@@ -1,4 +1,4 @@
-# AstraX Maritime Intelligence
+# AstraX Garuda Netra
 
 AstraX is a modular research application for exploring Sentinel-1 SAR processing, vessel-candidate detection, AIS correlation, and human review. It keeps satellite observations separate from AIS reports. An AIS-unmatched result is a candidate for review; it does not establish a vessel's identity or legality.
 
