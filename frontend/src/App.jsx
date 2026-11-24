@@ -18,6 +18,7 @@ import {
     getSummary
 } from './services/api';
 import './App.css';
+import './orbital-theme.css';
 
 // Validate coordinates
 const isValidCoordinate = (latitude, longitude) => {
@@ -401,7 +402,7 @@ function App() {
             {/* Sidebar */}
             <aside className="sidebar">
 
-                <h2>GARUDA NETRA</h2>
+                <h2 className="brand-mark"><img className="brand-symbol" src="/astrax-mark.svg" alt="" /><span className="brand-copy"><span className="brand-primary">ASTRAX</span><span className="brand-secondary">GARUDANETRA // SAR INTELLIGENCE</span></span></h2>
 
                 <nav>
 
@@ -471,7 +472,7 @@ function App() {
                 <header className="top-header">
 
                     <div>
-                        <h1>GarudaNetra Maritime Intelligence</h1>
+                        <h1>Orbital Maritime Intelligence</h1>
 
                         <p>
                             Open, modular SAR analytics with AIS-aware human review
