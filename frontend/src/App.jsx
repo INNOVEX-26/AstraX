@@ -238,7 +238,7 @@ function App() {
         setSceneFilter('ALL');
         setProvenanceFilter('ALL');
         setActiveSection('dashboard');
-        document.getElementById('dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('dashboard')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     };
 
     const handleGuidedStepChange = (nextStep) => {
@@ -254,7 +254,7 @@ function App() {
             setSelectedVessel(null);
         }
 
-        document.getElementById(step.targetSection)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(step.targetSection)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     };
 
     const handleGuidedEnd = () => setGuidedStep(null);
