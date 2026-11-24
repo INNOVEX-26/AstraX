@@ -49,6 +49,10 @@ SNAP GPT and Copernicus account access are optional external integrations. Use s
 
 See [docs/TESTING.md](docs/TESTING.md) for focused and repository-level commands. The synthetic integration test creates a clearly labelled toy raster, runs CFAR, writes PNG evidence, uploads it through the connector, and exercises backend retrieval. It is not evidence of real-scene detection performance.
 
+## Presentation readiness
+
+See [docs/NEXUS_DEMO_READINESS.md](docs/NEXUS_DEMO_READINESS.md) for a capability matrix, seven-minute demo flow, jury Q&A, and pre-demo checklist.
+
 ## Architecture and contributions
 
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API_CONTRACT.md](docs/API_CONTRACT.md), and [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md). No project licence has been selected; see [LICENSE_PROPOSAL.md](LICENSE_PROPOSAL.md).
