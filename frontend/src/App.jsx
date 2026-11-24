@@ -3,6 +3,8 @@ import { useState, useCallback } from 'react';
 
 import demoDetections from './data/demoDetections';
 import MaritimeMap from './components/MaritimeMap';
+import GuidedDemoPanel, { GUIDED_DEMO_STEPS } from './components/GuidedDemoPanel';
+import { downloadCaseBrief } from './utils/caseBrief';
 import {
     checkBackendHealth,
     evidenceContentUrl,
@@ -65,6 +67,19 @@ const getAisStatusLabel = (status) => {
     }
 };
 
+const getAisStatusExplanation = (status) => {
+    switch (status) {
+        case 'AIS_MATCHED':
+            return 'A corresponding AIS record was found in the loaded dataset. This does not independently confirm vessel identity.';
+        case 'UNMATCHED_CANDIDATE':
+            return 'No corresponding AIS record was found within applicable declared data coverage and the matching window. This remains a candidate for human review; AIS data may be incomplete.';
+        case 'AIS_DATA_UNAVAILABLE':
+            return 'There was insufficient applicable AIS data or declared coverage to assess a match. This is not the same as an AIS mismatch.';
+        default:
+            return 'AIS status is not available; no match conclusion should be inferred.';
+    }
+};
+
 // Format timestamps
 const formatTimestamp = (value) => {
     if (!value) {
@@ -122,6 +137,9 @@ function App() {
     // Map tile error
     const [mapTileError, setMapTileError] = useState(false);
 
+    // Guided presentation walkthrough (null means the intro card is shown)
+    const [guidedStep, setGuidedStep] = useState(null);
+
     // Fetch live detections
     const refreshLiveData = useCallback(async (filters = {}) => {
         setLoading(true);
@@ -157,6 +175,7 @@ function App() {
 
     // Switch between Demo and Live modes
     const handleModeChange = async (mode) => {
+        setGuidedStep(null);
         setDataMode(mode);
         setSelectedVessel(null);
 
@@ -200,6 +219,45 @@ function App() {
             block: 'start'
         });
     };
+
+    const handleGuidedStart = () => {
+        setDataMode('DEMO');
+        setGuidedStep(0);
+        setSelectedVessel(null);
+        setDetailError('');
+        setEvidenceError('');
+        setApiError('');
+        setConnectionStatus('NOT_CHECKED');
+        setLoading(false);
+        setAisFilter('ALL');
+        setMinReviewScore(0);
+        setPolarizationFilter('ALL');
+        setCoastalFilter('ALL');
+        setReviewStateFilter('ALL');
+        setDetectorFilter('ALL');
+        setSceneFilter('ALL');
+        setProvenanceFilter('ALL');
+        setActiveSection('dashboard');
+        document.getElementById('dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const handleGuidedStepChange = (nextStep) => {
+        if (nextStep < 0 || nextStep >= GUIDED_DEMO_STEPS.length) return;
+        setGuidedStep(nextStep);
+        const step = GUIDED_DEMO_STEPS[nextStep];
+        setActiveSection(step.targetSection);
+
+        if (nextStep >= 3) {
+            const focusCandidate = demoDetections.find((item) => item.detection_id === 'SYNTH-SHIP-004');
+            if (focusCandidate) selectDetection(focusCandidate);
+        } else {
+            setSelectedVessel(null);
+        }
+
+        document.getElementById(step.targetSection)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const handleGuidedEnd = () => setGuidedStep(null);
 
     // Select detections according to mode
     const detections =
@@ -295,6 +353,17 @@ function App() {
                 vessel.longitude
             )
     );
+
+    const selectedReviewReasons = Array.isArray(selectedVessel?.candidate_review_reasons) && selectedVessel.candidate_review_reasons.length
+        ? selectedVessel.candidate_review_reasons
+        : selectedVessel?.risk_reasons ?? [];
+    const selectedReviewBreakdown = selectedVessel?.candidate_review_breakdown
+        ?? selectedVessel?.review_priority_breakdown
+        ?? selectedVessel?.risk_breakdown
+        ?? null;
+    const selectedReviewFactors = selectedReviewBreakdown?.factors && typeof selectedReviewBreakdown.factors === 'object'
+        ? Object.entries(selectedReviewBreakdown.factors)
+        : [];
 
     // Reset filters
     const resetFilters = () => {
@@ -437,9 +506,17 @@ function App() {
 
                 {/* Demo Warning */}
                 {dataMode === 'DEMO' && (
-                    <div className="warning-banner">
-                        SYNTHETIC DEMO DATA — NOT LIVE VESSEL TRACKING
-                    </div>
+                    <>
+                        <div className="warning-banner">
+                            SYNTHETIC DEMO DATA — NOT LIVE VESSEL TRACKING
+                        </div>
+                        <GuidedDemoPanel
+                            stepIndex={guidedStep}
+                            onStart={handleGuidedStart}
+                            onStepChange={handleGuidedStepChange}
+                            onEnd={handleGuidedEnd}
+                        />
+                    </>
                 )}
 
                 {/* Backend Connection Status */}
@@ -866,11 +943,16 @@ function App() {
 
                             <h2>Detection Details</h2>
 
-                            <button
-                                onClick={() => setSelectedVessel(null)}
-                            >
-                                Close
-                            </button>
+                            <div className="details-actions">
+                                <button
+                                    className="case-brief-button"
+                                    type="button"
+                                    onClick={() => downloadCaseBrief(selectedVessel, dataMode)}
+                                >
+                                    Download Case Brief
+                                </button>
+                                <button onClick={() => setSelectedVessel(null)}>Close</button>
+                            </div>
 
                         </div>
 
@@ -938,6 +1020,10 @@ function App() {
                         </div>
 
                         <h3>AIS Information</h3>
+
+                        <p className="ais-explanation">
+                            <strong>Interpretation:</strong> {getAisStatusExplanation(selectedVessel.ais_status)}
+                        </p>
 
                         <div className="details-grid">
 
@@ -1012,18 +1098,45 @@ function App() {
 
                         </div>
 
-                        <p>
-                            <strong>Review Reasons:</strong>{' '}
+                        <div className="review-reasons">
+                            <strong>Why this record is prioritised</strong>
+                            {selectedReviewReasons.length ? (
+                                <ul>
+                                    {selectedReviewReasons.map((reason, index) => (
+                                        <li key={`${selectedVessel.detection_id}-reason-${index}`}>{reason}</li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p>No review explanation was supplied with this record.</p>
+                            )}
+                        </div>
 
-                            {Array.isArray(selectedVessel.risk_reasons)
-                                ? selectedVessel.risk_reasons.join(', ')
-                                : showValue(selectedVessel.risk_reasons)}
-                        </p>
-
-                        <p>
-                            <strong>Score Components:</strong>{' '}
-                            {JSON.stringify(selectedVessel.review_priority_breakdown?.factors ?? selectedVessel.risk_breakdown?.factors ?? {})}
-                        </p>
+                        <div className="score-breakdown">
+                            <strong>Review-priority factor breakdown</strong>
+                            {selectedReviewFactors.length ? selectedReviewFactors.map(([factor, value]) => {
+                                const points = Number(value);
+                                const maximum = Number(selectedReviewBreakdown?.max_points?.[factor]);
+                                const percentage = Number.isFinite(points) && Number.isFinite(maximum) && maximum > 0
+                                    ? Math.max(0, Math.min(100, (points / maximum) * 100))
+                                    : null;
+                                const label = factor.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+                                return (
+                                    <div className="score-breakdown-row" key={factor}>
+                                        <div className="score-breakdown-label">
+                                            <span>{label}</span>
+                                            <strong>{Number.isFinite(points) ? points.toFixed(2).replace(/\.00$/, '') : showValue(value)}{maximum > 0 ? ` / ${maximum}` : ''}</strong>
+                                        </div>
+                                        {percentage !== null && (
+                                            <div className="score-breakdown-track">
+                                                <span style={{ width: `${percentage}%` }} />
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            }) : (
+                                <p>Factor-level explanation is not available for this record.</p>
+                            )}
+                        </div>
 
                         <p className="review-note">
                             Review score is only a prioritisation aid.
@@ -1046,6 +1159,10 @@ function App() {
 
                             <p>{evidenceError || (selectedVessel.evidence_id ? 'Evidence metadata is available, but image access is unavailable.' : 'Evidence crop unavailable.')}</p>
 
+                        )}
+
+                        {selectedVessel.evidence_caption && (
+                            <p className="evidence-caption">{selectedVessel.evidence_caption}</p>
                         )}
 
                         <p>
