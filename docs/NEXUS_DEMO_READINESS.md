@@ -4,8 +4,8 @@ This guide separates capabilities implemented in the repository from claims that
 
 ## Recommended 7-minute demonstration
 
-1. Start the backend with the intended SQLite database and evidence directory, then start the frontend with its API URL.
-2. Open LIVE mode and confirm the backend status panel shows the intended AIS source, provenance, row count, and coverage declaration.
+1. Start the backend with the intended SQLite database and evidence directory. The default AIS fixtures are generated and synthetic; run the LIVE demo seeder after startup, then start or refresh the frontend.
+2. From backend/, run `python scripts/seed_synthetic_demo.py --base-url http://127.0.0.1:8000`. Open LIVE mode and confirm the backend status panel shows the generated synthetic AIS source, provenance, eight loaded AIS records, and declared fixture envelope.
 3. Show the SAR candidate map and table. Explain that detections are candidates, not confirmed vessels.
 4. Filter by VV and VH, then use Scene Provenance to distinguish REAL, SYNTHETIC, and UNKNOWN satellite batches. Open the Extensions section to explain the five replaceable workstreams and their current implementation status.
 5. Select a candidate and show its evidence, AIS status, match explanation, nearest MMSI/distance/time when available, and review-priority explanation.
@@ -31,7 +31,8 @@ This guide separates capabilities implemented in the repository from claims that
 - Do not describe a SAR candidate as a confirmed ship.
 - Do not call UNMATCHED_CANDIDATE a confirmed dark vessel.
 - AIS_DATA_UNAVAILABLE means there is insufficient usable AIS data or applicable declared coverage to classify the match.
-- The sample AIS CSV and coverage JSON are explicitly synthetic fixtures.
+- The demo AIS CSV and coverage JSON are generated, explicitly synthetic fixtures; the LIVE candidate/evidence seeder also generates test-only records.
+- The six-scene two-band SAR-style dataset generator produces artificial pixels and geometric labels for pipeline smoke tests only; it is not Sentinel-1, LS-SSDD, or a model-evaluation dataset.
 - Declared AIS data coverage describes the stated data envelope; it does not guarantee radio reception.
 - The review-priority score is a heuristic, not a probability of illegal activity.
 - No project licence has been selected. Do not describe the repository as a public open-source release until the owner approves a licence and release review.
@@ -51,7 +52,8 @@ This guide separates capabilities implemented in the repository from claims that
 
 - [ ] Confirm the backend points to the intended database and evidence directory.
 - [ ] Confirm the frontend API URL points to that backend.
-- [ ] Use LIVE mode for the integrated dataset; DEMO mode is explicitly synthetic.
+- [ ] Run the LIVE synthetic seeder against the intended fresh/demo database; confirm all ten candidates and the `SYNTHETIC` provenance.
+- [ ] Use LIVE mode for the integrated generated dataset; DEMO mode is also explicitly synthetic.
 - [ ] Confirm total count and VV/VH counts before presenting.
 - [ ] Confirm AIS source provenance and coverage status before quoting AIS match counts.
 - [ ] Test map tile connectivity; keep the table/evidence as fallback if tiles fail.
