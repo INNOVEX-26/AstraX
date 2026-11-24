@@ -294,7 +294,7 @@ def seed_api(base_url: str, output_root: Path, timeout: float = 20.0) -> dict[st
         ais_response = client.get(f"{base_url}/api/v1/ais/status")
         ais_response.raise_for_status()
         ais = ais_response.json()
-        if ais.get("data_provenance") != PROVENANCE or ais.get("csv_rows_loaded", 0) < 8:
+        if ais.get("data_provenance") != PROVENANCE or ais.get("ais_records_loaded", 0) < 8:
             raise RuntimeError(
                 "The backend did not load the expanded synthetic AIS fixtures. "
                 "Check AIS_CSV_PATH=data/demo_ais.csv and "
