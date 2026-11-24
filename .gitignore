@@ -21,6 +21,8 @@ frontend/src/assets/hero.png
 .env
 .env.*
 !.env.example
+!.env.development.example
+!.env.production.example
 
 # Satellite datasets
 /data/

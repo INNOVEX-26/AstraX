@@ -26,11 +26,13 @@ uvicorn app.main:app --reload --env-file .env
 ```powershell
 cd frontend
 npm ci
-Copy-Item .env.example .env
+Copy-Item .env.development.example .env.development
 npm run dev
 ```
 
-Open the Vite URL printed by the dev server (normally `http://127.0.0.1:5173`). The frontend's API base URL defaults to `http://127.0.0.1:8000`. The provided `backend/.env.example` selects the expanded generated fixture pair `data/demo_ais.csv` and `data/demo_ais_coverage.json`; both are SYNTHETIC and are not live tracking data. When no environment file is loaded, the backend retains its original minimal sample AIS defaults for test/backward compatibility.
+Open the Vite URL printed by the dev server (normally `http://127.0.0.1:5173`). The local `frontend/.env.development.example` points the frontend at the backend at `http://127.0.0.1:8000`. The provided `backend/.env.example` selects the expanded generated fixture pair `data/demo_ais.csv` and `data/demo_ais_coverage.json`; both are SYNTHETIC and are not live tracking data. When no environment file is loaded, the backend retains its original minimal sample AIS defaults for test/backward compatibility.
+
+The `frontend/.env.development.example` is for local development; copy it to `.env.development` so production builds do not load the local API address. Production builds default to same-origin API requests; for separately hosted services, copy `frontend/.env.production.example` to `.env.production` and set `VITE_API_BASE_URL` to the deployed HTTPS API origin before building. Configure the backend with `APP_ENV=production` and `FRONTEND_ORIGIN` set to the exact deployed frontend origin; production mode removes the local development origins and fails at startup if the allowed frontend origin is missing. See the frontend and backend production templates for non-secret examples. Replace example hostnames and configure persistent storage for the hosting platform.
 
 ### Populate the integrated LIVE demo
 

@@ -9,10 +9,13 @@ def _path_from_env(name: str, default: str) -> Path:
 
 API_VERSION = "v1"
 SERVICE_NAME = "maritime-backend"
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 
 # Browser origins allowed to call this API (the Vite dev server).
-_default_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+_default_origins = [] if APP_ENV == "production" else ["http://127.0.0.1:5173", "http://localhost:5173"]
 _extra = os.getenv("FRONTEND_ORIGIN")
+if APP_ENV == "production" and not _extra:
+    raise RuntimeError("FRONTEND_ORIGIN must be set to the deployed frontend origin when APP_ENV=production")
 CORS_ORIGINS = list(dict.fromkeys(_default_origins + ([_extra] if _extra else [])))
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./maritime.db")

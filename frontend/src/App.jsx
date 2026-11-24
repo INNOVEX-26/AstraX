@@ -5,6 +5,7 @@ import demoDetections from './data/demoDetections';
 import MaritimeMap from './components/MaritimeMap';
 import GuidedDemoPanel from './components/GuidedDemoPanel';
 import DemoSceneContext from './components/DemoSceneContext';
+import SyntheticScenePreviews from './components/SyntheticScenePreviews';
 import demoScenes from './data/demoScenes';
 import { downloadDetectionsCsv, downloadDetectionsGeoJson } from './utils/detectionExport';
 import GUIDED_DEMO_STEPS from './data/guidedDemoSteps';
@@ -279,6 +280,12 @@ function App() {
             ? demoDetections
             : liveDetections;
 
+    const syntheticDemoActive = dataMode === 'LIVE' && (
+        (liveSummary?.observations_by_provenance?.SYNTHETIC ?? 0) > 0 ||
+        liveDetections.some((item) => item.scene_data_provenance === 'SYNTHETIC') ||
+        aisSourceStatus?.data_provenance === 'SYNTHETIC'
+    );
+
     // Dashboard summary
     const totalDetections = dataMode === 'LIVE'
         ? liveSummary?.total_detections ?? null
@@ -535,6 +542,12 @@ function App() {
                     </>
                 )}
 
+                {syntheticDemoActive && (
+                    <div className="warning-banner synthetic-live-banner" role="status">
+                        SYNTHETIC DEMONSTRATION DATA ACTIVE — generated SAR-style candidates and/or AIS fixtures are not live observations. Candidates are unconfirmed and review scores are heuristics.
+                    </div>
+                )}
+
                 {/* Backend Connection Status */}
                 {dataMode === 'LIVE' && (
 
@@ -579,9 +592,18 @@ function App() {
                             </p>
 
                             {aisSourceStatus && (
-                                <p className="last-refresh">
-                                    AIS source: {showValue(aisSourceStatus.source_name)} ({showValue(aisSourceStatus.data_provenance)}). Declared coverage describes data availability, not guaranteed radio reception.
-                                </p>
+                                <>
+                                    <p className="last-refresh">
+                                        AIS source: {showValue(aisSourceStatus.source_name)} ({showValue(aisSourceStatus.data_provenance)}).
+                                    </p>
+                                    <p className="last-refresh">
+                                        Declared AIS data envelope (UTC): {showValue(aisSourceStatus.time_start_utc)} to {showValue(aisSourceStatus.time_end_utc)}.
+                                        {aisSourceStatus.bbox
+                                            ? ` Latitude ${showValue(aisSourceStatus.bbox.min_latitude)}–${showValue(aisSourceStatus.bbox.max_latitude)}, longitude ${showValue(aisSourceStatus.bbox.min_longitude)}–${showValue(aisSourceStatus.bbox.max_longitude)}.`
+                                            : ' Geographic envelope unavailable.'}
+                                        {' '}This describes dataset availability, not guaranteed radio reception.
+                                    </p>
+                                </>
                             )}
 
                         </div>
@@ -640,6 +662,7 @@ function App() {
                     )}
 
                 {/* Dashboard Summary */}
+                {syntheticDemoActive && <SyntheticScenePreviews detections={liveDetections} />}
                 <section
                     className="stats-container"
                     id="dashboard"
@@ -1196,7 +1219,7 @@ function App() {
 
                             <img
                                 src={selectedVessel.evidence_url}
-                                alt="Satellite evidence crop"
+                                alt="Candidate evidence preview"
                                 className="evidence-image"
                                 onError={() => setEvidenceError('Evidence image could not be loaded.')}
                             />

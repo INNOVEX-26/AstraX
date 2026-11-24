@@ -12,6 +12,7 @@ vi.mock('./utils/detectionExport', () => downloads)
 const api = vi.hoisted(() => ({
   checkBackendHealth: vi.fn(),
   evidenceContentUrl: vi.fn((path) => `http://127.0.0.1:8000${path}`),
+  syntheticScenePreviewUrl: vi.fn((sceneId) => `http://127.0.0.1:8000/api/v1/demo/scenes/${sceneId}/preview`),
   getAisStatus: vi.fn(),
   getDetectionById: vi.fn(),
   getDetections: vi.fn(),
@@ -51,7 +52,14 @@ beforeEach(() => {
     pending_review_count: 1,
     average_candidate_review_priority_score: 74.5,
   })
-  api.getAisStatus.mockResolvedValue({ source_name: 'Synthetic test AIS', data_provenance: 'SYNTHETIC' })
+  api.getAisStatus.mockResolvedValue({
+    source_name: 'Synthetic test AIS',
+    data_provenance: 'SYNTHETIC',
+    coverage_declared: true,
+    time_start_utc: '2026-11-22T04:00:00Z',
+    time_end_utc: '2026-11-23T07:00:00Z',
+    bbox: { min_latitude: 12.7, max_latitude: 13.65, min_longitude: 79.9, max_longitude: 81.1 },
+  })
   api.getDetectionById.mockResolvedValue({ ...liveDetection, evidence: null })
 })
 
@@ -120,11 +128,56 @@ describe('dashboard data modes', () => {
     })
     expect(screen.getAllByText('scene-1:DET-000001').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Pending Human Review').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Declared AIS data envelope/)).toHaveTextContent('Latitude 12.7–13.65, longitude 79.9–81.1')
 
     fireEvent.change(screen.getByLabelText('AIS Status'), { target: { value: 'AIS_DATA_UNAVAILABLE' } })
     await waitFor(() => expect(api.getDetections).toHaveBeenLastCalledWith({
       ais_status: 'AIS_DATA_UNAVAILABLE',
       limit: 5000,
     }))
+  })
+
+  it('discloses synthetic LIVE data and shows backend scene previews', async () => {
+    api.getDetections.mockResolvedValue([{
+      ...liveDetection,
+      scene_id: 'GN-SYNTH-CHENNAI-20261122-A',
+      scene_data_provenance: 'SYNTHETIC',
+    }])
+    api.getSummary.mockResolvedValue({
+      total_detections: 1,
+      ais_matched_count: 0,
+      unmatched_candidate_count: 0,
+      ais_unavailable_count: 1,
+      pending_review_count: 1,
+      observations_by_provenance: { SYNTHETIC: 1 },
+    })
+    render(<App />)
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Synthetic scene previews' })).toBeInTheDocument())
+    expect(screen.getByRole('status')).toHaveTextContent(/SYNTHETIC DEMONSTRATION DATA ACTIVE/)
+    expect(screen.getByAltText(/Generated synthetic overview/)).toHaveAttribute(
+      'src',
+      'http://127.0.0.1:8000/api/v1/demo/scenes/GN-SYNTH-CHENNAI-20261122-A/preview',
+    )
+  })
+
+  it('exports only the live candidates remaining after the active AIS filter', async () => {
+    const matched = { ...liveDetection, detection_id: 'matched-1', ais_status: 'AIS_MATCHED' }
+    const unmatched = { ...liveDetection, detection_id: 'unmatched-1', ais_status: 'UNMATCHED_CANDIDATE' }
+    api.getDetections.mockImplementation(({ ais_status } = {}) =>
+      Promise.resolve(ais_status ? [matched] : [matched, unmatched]))
+
+    render(<App />)
+    await waitFor(() => expect(screen.getByText('unmatched-1')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('AIS Status'), { target: { value: 'AIS_MATCHED' } })
+    await waitFor(() => expect(screen.getByText('matched-1')).toBeInTheDocument())
+    await waitFor(() => expect(api.getDetections).toHaveBeenLastCalledWith({
+      ais_status: 'AIS_MATCHED',
+      limit: 5000,
+    }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+    expect(downloads.downloadDetectionsCsv).toHaveBeenCalledWith([matched], 'LIVE')
+    fireEvent.click(screen.getByRole('button', { name: 'Download GeoJSON' }))
+    expect(downloads.downloadDetectionsGeoJson).toHaveBeenCalledWith([matched], 'LIVE')
   })
 })

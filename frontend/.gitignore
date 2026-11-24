@@ -25,6 +25,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.development.example
+!.env.production.example
 # Ignore all nested dependencies and build folders
 **/node_modules/
 **/dist/

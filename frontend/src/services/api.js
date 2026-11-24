@@ -1,7 +1,7 @@
 
-const API_BASE_URL = (
-    import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+// Production defaults to same-origin. Local development can set
+// VITE_API_BASE_URL in frontend/.env.development to point at the local API.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 
 const REQUEST_TIMEOUT = 10000;
 
@@ -205,3 +205,8 @@ export const evidenceContentUrl = (path) => {
     if (!path) return null;
     return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 };
+
+export const syntheticScenePreviewUrl = (sceneId) =>
+    sceneId
+        ? `${API_BASE_URL}/api/v1/demo/scenes/${encodeURIComponent(sceneId)}/preview`
+        : null;

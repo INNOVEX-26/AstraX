@@ -1215,3 +1215,46 @@ body {
         grid-template-columns: 1fr 1fr;
     }
 }
+.synthetic-live-banner {
+    margin: 16px 0;
+}
+
+.synthetic-scenes {
+    margin: 20px 0;
+    padding: 20px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 14px;
+    background: rgba(10, 25, 42, 0.76);
+}
+
+.synthetic-scenes h2 {
+    margin: 6px 0;
+}
+
+.synthetic-scenes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.synthetic-scene-card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.72);
+}
+
+.synthetic-scene-card h3 {
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+}
+
+.synthetic-scene-card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 6px;
+}

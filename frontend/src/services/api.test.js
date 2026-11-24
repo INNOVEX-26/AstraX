@@ -20,7 +20,7 @@ describe('API service', () => {
     })
 
     expect(rows).toEqual([{ detection_id: 'scene:DET-1' }])
-    const url = new URL(fetch.mock.calls[0][0])
+    const url = new URL(fetch.mock.calls[0][0], 'http://frontend.example')
     expect(url.pathname).toBe('/api/v1/detections')
     expect(url.searchParams.get('batch_id')).toBe('batch-1')
     expect(url.searchParams.get('ais_status')).toBe('UNMATCHED_CANDIDATE')

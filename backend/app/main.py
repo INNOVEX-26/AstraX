@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.detections import router as detections_router
 from app.api.evidence import router as evidence_router
+from app.api.demo import router as demo_router
 from app.config import API_VERSION, CORS_ORIGINS, SERVICE_NAME
 from app.db import init_db
 from app.errors import register_error_handlers
@@ -36,6 +37,7 @@ app.add_middleware(
 register_error_handlers(app)
 app.include_router(detections_router)
 app.include_router(evidence_router)
+app.include_router(demo_router)
 app.include_router(ais_router)
 
 
