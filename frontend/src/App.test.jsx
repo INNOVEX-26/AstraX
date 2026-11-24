@@ -2,6 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
+const downloads = vi.hoisted(() => ({
+  downloadDetectionsCsv: vi.fn(),
+  downloadDetectionsGeoJson: vi.fn(),
+}))
+
+vi.mock('./utils/detectionExport', () => downloads)
+
 const api = vi.hoisted(() => ({
   checkBackendHealth: vi.fn(),
   evidenceContentUrl: vi.fn((path) => `http://127.0.0.1:8000${path}`),
@@ -80,6 +87,27 @@ describe('dashboard data modes', () => {
     expect(screen.getByRole('button', { name: 'Download Case Brief' })).toBeInTheDocument()
     expect(screen.getByText('Review-priority factor breakdown')).toBeInTheDocument()
     expect(screen.getByText(/Synthetic SAR-style illustration/)).toBeInTheDocument()
+  })
+
+  it('shows synthetic scene context and exports the currently filtered demo records', () => {
+    render(<App />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Demo Mode' })[0])
+
+    expect(screen.getByRole('region', { name: 'Synthetic scene context' })).toBeInTheDocument()
+    expect(screen.getByText('DEMO-S2-CHENNAI-002')).toBeInTheDocument()
+    expect(screen.getAllByText('SYNTH-SHIP-005').length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+    expect(downloads.downloadDetectionsCsv).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ detection_id: 'SYNTH-SHIP-005' })]),
+      'DEMO',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download GeoJSON' }))
+    expect(downloads.downloadDetectionsGeoJson).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ detection_id: 'SYNTH-SHIP-005' })]),
+      'DEMO',
+    )
   })
 
   it('loads LIVE records from the backend and applies the selected filters there', async () => {
