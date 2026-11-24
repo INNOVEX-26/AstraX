@@ -259,6 +259,7 @@ def list_detections(
     polarization: Optional[str] = Query(default=None, pattern="^(VV|VH)$"),
     coastal_classification: Optional[str] = Query(default=None, pattern="^(LAND|SHORELINE_ZONE|OPEN_WATER|UNCLASSIFIED|OUTSIDE_RASTER)$"),
     review_state: Optional[str] = Query(default=None, pattern="^PENDING_REVIEW$"),
+    data_provenance: Optional[str] = Query(default=None, pattern="^(REAL|SYNTHETIC|UNKNOWN)$"),
     min_risk: Optional[int] = Query(default=None, ge=0, le=100, deprecated=True),
     min_review_priority_score: Optional[int] = Query(default=None, ge=0, le=100),
     limit: int = Query(default=100, ge=1, le=MAX_DETECTION_RESULTS),
@@ -278,6 +279,8 @@ def list_detections(
         stmt = stmt.where(Detection.coastal_classification == coastal_classification)
     if review_state:
         stmt = stmt.where(Detection.review_state == review_state)
+    if data_provenance:
+        stmt = stmt.where(Batch.data_provenance == data_provenance)
     if threshold is not None:
         stmt = stmt.where(Detection.risk_score >= threshold)
     rows = db.execute(stmt.limit(limit + 1)).all()
