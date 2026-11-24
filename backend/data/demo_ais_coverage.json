@@ -1,0 +1,14 @@
+{
+  "source_name": "GENERATED SYNTHETIC DEMO AIS",
+  "data_provenance": "SYNTHETIC",
+  "coverage_declared": true,
+  "time_start_utc": "2026-11-22T04:00:00Z",
+  "time_end_utc": "2026-11-23T07:00:00Z",
+  "bbox": {
+    "min_longitude": 79.9,
+    "min_latitude": 12.7,
+    "max_longitude": 81.1,
+    "max_latitude": 13.65
+  },
+  "coverage_notes": "Generated fixture envelope for the GarudaNetra demo only. It describes this synthetic CSV dataset, not actual AIS radio reception, real vessel traffic, provider coverage, or operational availability."
+}
