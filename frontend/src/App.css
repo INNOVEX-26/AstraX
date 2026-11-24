@@ -697,3 +697,22 @@ body {
         width: 100%;
     }
 }
+
+
+/* Open extension architecture cards */
+.extension-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    margin-top: 18px;
+}
+
+.extension-card h2 {
+    font-size: 17px;
+    line-height: 1.35;
+    margin-bottom: 12px;
+}
+
+.extension-card p {
+    color: #cbd5e1;
+    font-size: 13px;
+    line-height: 1.55;
+}
