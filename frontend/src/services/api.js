@@ -128,7 +128,7 @@ export const getDetections = async (
         params.append("ais_status", filters.ais_status);
     }
 
-    for (const key of ["polarization", "coastal_classification", "review_state"]) {
+    for (const key of ["polarization", "coastal_classification", "review_state", "data_provenance"]) {
         if (filters[key]) params.append(key, filters[key]);
     }
 
