@@ -1027,3 +1027,33 @@ body {
     letter-spacing: 0.8px;
     pointer-events: none;
 }
+
+
+/* Keep the active presenter controls available while navigating down the page. */
+.guided-demo-panel:has(.guided-demo-body) {
+    position: sticky;
+    top: 10px;
+    z-index: 1200;
+    max-height: 280px;
+    overflow-y: auto;
+    backdrop-filter: blur(12px);
+}
+
+#dashboard,
+#map,
+#detections {
+    scroll-margin-top: 300px;
+}
+
+@media (max-width: 760px) {
+    .guided-demo-panel:has(.guided-demo-body) {
+        top: 6px;
+        max-height: 310px;
+    }
+
+    #dashboard,
+    #map,
+    #detections {
+        scroll-margin-top: 330px;
+    }
+}
