@@ -786,7 +786,7 @@ function App() {
 
                     <h2>{dataMode === 'LIVE' ? 'Maritime Candidate Map' : 'Vessel Detection Map'}</h2>
 
-                    <div className="map-container">
+                    <div className={`map-container ${mapTileError ? 'map-container-offline' : ''}`}>
 
                         <MaritimeMap
                             detections={validMapDetections}
@@ -800,9 +800,8 @@ function App() {
                     {/* Map tile warning */}
                     {mapTileError && (
                         <p className="connection-error">
-                            Map tiles could not be loaded. Check your internet
-                            connection. Detection coordinates and the table
-                            remain available.
+                            Basemap tiles are unavailable. The offline coordinate view keeps candidate markers visible,
+                            but its grid is not a geographic basemap. Candidate coordinates remain available in the records.
                         </p>
                     )}
 
