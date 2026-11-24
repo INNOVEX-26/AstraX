@@ -4,6 +4,9 @@ import { useState, useCallback, useEffect } from 'react';
 import demoDetections from './data/demoDetections';
 import MaritimeMap from './components/MaritimeMap';
 import GuidedDemoPanel from './components/GuidedDemoPanel';
+import DemoSceneContext from './components/DemoSceneContext';
+import demoScenes from './data/demoScenes';
+import { downloadDetectionsCsv, downloadDetectionsGeoJson } from './utils/detectionExport';
 import GUIDED_DEMO_STEPS from './data/guidedDemoSteps';
 import { downloadCaseBrief } from './utils/caseBrief';
 import {
@@ -523,6 +526,7 @@ function App() {
                             onStepChange={handleGuidedStepChange}
                             onEnd={handleGuidedEnd}
                         />
+                        <DemoSceneContext scenes={demoScenes} detections={demoDetections} />
                     </>
                 )}
 
@@ -786,6 +790,37 @@ function App() {
                         Reset Filters
                     </button>
 
+                </section>
+
+                {/* Filtered candidate export */}
+                <section className="export-toolbar" aria-label="Candidate data export">
+                    <div className="export-toolbar-copy">
+                        <span className="export-eyebrow">ANALYST HAND-OFF</span>
+                        <h2>Export filtered candidates</h2>
+                        <p>
+                            CSV includes all {filteredDetections.length} filtered records.
+                            GeoJSON includes {validMapDetections.length} records with valid coordinates.
+                            Exports retain AIS status and scene provenance.
+                        </p>
+                    </div>
+                    <div className="export-actions">
+                        <button
+                            type="button"
+                            className="export-action-button"
+                            disabled={filteredDetections.length === 0}
+                            onClick={() => downloadDetectionsCsv(filteredDetections, dataMode)}
+                        >
+                            Download CSV
+                        </button>
+                        <button
+                            type="button"
+                            className="export-action-button secondary"
+                            disabled={validMapDetections.length === 0}
+                            onClick={() => downloadDetectionsGeoJson(filteredDetections, dataMode)}
+                        >
+                            Download GeoJSON
+                        </button>
+                    </div>
                 </section>
 
                 {/* Vessel Map */}

@@ -12,6 +12,7 @@ This runbook is for a local, presentation-focused demonstration. It distinguishe
 4. Confirm that the local backend database and evidence directory contain the intended demonstration data.
 5. Test the map with the venue's network. If external OpenStreetMap tiles cannot load, the application keeps candidate markers visible over an offline coordinate grid. That grid is not a geographic basemap.
 6. Select one record and test **Download Case Brief**. The action downloads a JSON file to the browser's normal download location.
+7. In Demo Mode, inspect both synthetic scene-context cards. Test **Download CSV** and **Download GeoJSON** after applying a filter; both exports use the current filtered candidate set.
 
 ## Five-step guided walkthrough
 
@@ -24,6 +25,15 @@ In Demo Mode, use **Start guided walkthrough**. The panel moves through five ste
 5. **Case hand-off** — download the selected record's analyst case brief as JSON.
 
 The highlighted candidate is selected automatically at step four. The case brief is a client-side export of the currently selected record; it does not write a review decision back to the backend.
+
+## Filtered candidate exports
+
+The dashboard provides two exports for the currently filtered records:
+
+- **CSV** contains every filtered record, including records with missing or invalid coordinates. It retains scene provenance, AIS state, acquisition time, detector confidence and review-priority score.
+- **GeoJSON** contains only records with valid latitude/longitude values and writes coordinates in GeoJSON order: longitude, latitude. Its metadata reports how many filtered records were omitted because coordinates were invalid or unavailable.
+
+In Demo Mode, the exports identify the mode as DEMO and preserve the SYNTHETIC scene/AIS provenance. These are demonstration fixtures, not operational detections. Exporting data does not save an analyst decision to the backend.
 
 ## Safe language for the demonstration
 
