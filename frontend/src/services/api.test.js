@@ -15,6 +15,7 @@ describe('API service', () => {
       batch_id: 'batch-1',
       ais_status: 'UNMATCHED_CANDIDATE',
       min_review_priority_score: 50,
+      data_provenance: 'REAL',
       limit: 20,
     })
 
@@ -24,6 +25,7 @@ describe('API service', () => {
     expect(url.searchParams.get('batch_id')).toBe('batch-1')
     expect(url.searchParams.get('ais_status')).toBe('UNMATCHED_CANDIDATE')
     expect(url.searchParams.get('min_review_priority_score')).toBe('50')
+    expect(url.searchParams.get('data_provenance')).toBe('REAL')
     expect(url.searchParams.get('limit')).toBe('20')
   })
 
