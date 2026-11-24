@@ -994,3 +994,36 @@ body {
         flex-direction: column;
     }
 }
+
+
+/* Offline map fallback: marker positions remain usable without external tiles. */
+.map-container-offline .leaflet-container {
+    background-color: #10253a;
+    background-image:
+        linear-gradient(rgba(125, 211, 252, 0.10) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(125, 211, 252, 0.10) 1px, transparent 1px),
+        radial-gradient(ellipse at 50% 50%, rgba(14, 116, 144, 0.22), transparent 68%);
+    background-size: 48px 48px, 48px 48px, 100% 100%;
+}
+
+.map-container-offline .leaflet-tile-pane {
+    display: none;
+}
+
+.map-container-offline::after {
+    content: 'OFFLINE COORDINATE VIEW · BASEMAP TILES UNAVAILABLE';
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 500;
+    max-width: calc(100% - 24px);
+    padding: 7px 10px;
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    border-radius: 6px;
+    background: rgba(8, 24, 39, 0.9);
+    color: #bae6fd;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    pointer-events: none;
+}
