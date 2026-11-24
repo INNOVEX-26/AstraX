@@ -11,21 +11,17 @@ export function buildCaseBrief(candidate, dataMode = 'DEMO', generatedAt = new D
     throw new TypeError('A selected detection is required to create a case brief.')
   }
 
-  const reviewScore = firstAvailable(
-    candidate.candidate_review_priority_score,
-    candidate.review_priority_score,
-    candidate.risk_score,
-  )
-  const reviewReasons = firstAvailable(
-    candidate.candidate_review_reasons?.length ? candidate.candidate_review_reasons : undefined,
-    candidate.risk_reasons,
-    [],
-  )
-  const reviewBreakdown = firstAvailable(
-    candidate.candidate_review_breakdown,
-    candidate.review_priority_breakdown,
-    candidate.risk_breakdown,
-  )
+  const hasCandidateReviewScore = candidate.candidate_review_priority_score !== undefined
+    && candidate.candidate_review_priority_score !== null
+  const reviewScore = hasCandidateReviewScore
+    ? candidate.candidate_review_priority_score
+    : firstAvailable(candidate.review_priority_score, candidate.risk_score)
+  const reviewReasons = hasCandidateReviewScore
+    ? candidate.candidate_review_reasons ?? []
+    : firstAvailable(candidate.risk_reasons, [])
+  const reviewBreakdown = hasCandidateReviewScore
+    ? candidate.candidate_review_breakdown ?? null
+    : firstAvailable(candidate.review_priority_breakdown, candidate.risk_breakdown)
 
   return {
     schema_version: '1.0',
