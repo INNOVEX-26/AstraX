@@ -209,6 +209,59 @@ const demoDetections = [
         evidence_url: "/demo-evidence/synthetic-candidate-004.svg",
         evidence_caption: "Synthetic SAR-style illustration for interface demonstration only; not Sentinel-1 source imagery."
     }
+,
+    {
+        detection_id: "SYNTH-SHIP-005",
+        source_detection_id: "DEMO-DET-005",
+        scene_id: "DEMO-S2-CHENNAI-002",
+        scene_data_provenance: "SYNTHETIC",
+        acquisition_time_utc: "2026-11-19T08:30:00Z",
+        latitude: 12.96,
+        longitude: 80.23,
+        detector: "CA-CFAR",
+        detector_version: "demo-fixture-1.0",
+        detector_model_name: null,
+        confidence: 0.82,
+        estimated_length_m: 108,
+        polarization: "VV",
+        coastal_classification: "SHORELINE_ZONE",
+        shoreline_distance_m: 1900,
+        bbox_pixels: [720, 630, 742, 640],
+        geolocation_quality: "GOOD",
+        repeat_count: 1,
+        review_state: "PENDING_REVIEW",
+        ais_status: "AIS_MATCHED",
+        ais_status_reason: "A corresponding synthetic AIS report was found 0.55 km from the candidate within the demonstration matching window. This does not independently confirm identity.",
+        ais_source: "Synthetic AIS Dataset",
+        ais_data_provenance: "SYNTHETIC",
+        ais_candidate_count: 1,
+        nearest_ais_mmsi: "SYNTHETIC-MMSI-0005",
+        nearest_ais_distance_km: 0.55,
+        nearest_ais_timestamp_utc: "2026-11-19T08:26:00Z",
+        review_priority_score: 31,
+        review_label: "Low Priority",
+        risk_score: 31,
+        risk_reasons: [
+            "Matched a synthetic AIS record 0.55 km from the candidate; identity is not independently confirmed",
+            "Detector confidence 0.82 (a detector score, not a calibrated probability)",
+            "No independent detector corroboration was established",
+            "No repeat observation across independent scenes",
+            "Geolocation quality GOOD"
+        ],
+        risk_breakdown: {
+            model: "review-priority-heuristic-v1",
+            factors: { ais_mismatch: 0, detector_confidence: 20.5, independent_corroboration: 0, repeat_observations: 0, data_quality: 10 },
+            max_points: { ais_mismatch: 35, detector_confidence: 25, independent_corroboration: 15, repeat_observations: 15, data_quality: 10 },
+            total_before_rounding: 30.5
+        },
+        review_priority_breakdown: {
+            model: "review-priority-heuristic-v1",
+            factors: { ais_mismatch: 0, detector_confidence: 20.5, independent_corroboration: 0, repeat_observations: 0, data_quality: 10 },
+            max_points: { ais_mismatch: 35, detector_confidence: 25, independent_corroboration: 15, repeat_observations: 15, data_quality: 10 },
+            total_before_rounding: 30.5
+        },
+        evidence_id: "DEMO-EVIDENCE-005"
+    }
 ];
 
 export default demoDetections;
