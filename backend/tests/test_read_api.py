@@ -72,3 +72,18 @@ def test_detection_ids_must_be_unique_across_batches(client, batch):
     response = client.post("/api/v1/detections/bulk", json=again)
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "DETECTION_ID_CONFLICT"
+
+
+def test_detection_list_filters_by_scene_data_provenance(client, batch):
+    client.post("/api/v1/detections/bulk", json=batch)
+
+    synthetic = client.get("/api/v1/detections", params={"data_provenance": "SYNTHETIC"})
+    real = client.get("/api/v1/detections", params={"data_provenance": "REAL"})
+    unknown = client.get("/api/v1/detections", params={"data_provenance": "UNKNOWN"})
+
+    assert synthetic.status_code == 200
+    assert synthetic.json()["count"] == 3
+    assert real.status_code == 200
+    assert real.json()["count"] == 0
+    assert unknown.status_code == 200
+    assert unknown.json()["count"] == 0
