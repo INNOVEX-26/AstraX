@@ -354,13 +354,14 @@ function App() {
             )
     );
 
-    const selectedReviewReasons = Array.isArray(selectedVessel?.candidate_review_reasons) && selectedVessel.candidate_review_reasons.length
-        ? selectedVessel.candidate_review_reasons
+    const hasCandidateReviewScore = selectedVessel?.candidate_review_priority_score !== null
+        && selectedVessel?.candidate_review_priority_score !== undefined;
+    const selectedReviewReasons = hasCandidateReviewScore
+        ? selectedVessel?.candidate_review_reasons ?? []
         : selectedVessel?.risk_reasons ?? [];
-    const selectedReviewBreakdown = selectedVessel?.candidate_review_breakdown
-        ?? selectedVessel?.review_priority_breakdown
-        ?? selectedVessel?.risk_breakdown
-        ?? null;
+    const selectedReviewBreakdown = hasCandidateReviewScore
+        ? selectedVessel?.candidate_review_breakdown ?? null
+        : selectedVessel?.review_priority_breakdown ?? selectedVessel?.risk_breakdown ?? null;
     const selectedReviewFactors = selectedReviewBreakdown?.factors && typeof selectedReviewBreakdown.factors === 'object'
         ? Object.entries(selectedReviewBreakdown.factors)
         : [];
@@ -1083,12 +1084,12 @@ function App() {
                         <div className="details-grid">
 
                             <p>
-                                <strong>Review-Priority Score:</strong>{' '}
+                                <strong>{hasCandidateReviewScore ? 'Candidate Review-Priority Score:' : 'Review-Priority Score:'}</strong>{' '}
                                 {showValue(selectedVessel.candidate_review_priority_score ?? selectedVessel.review_priority_score ?? selectedVessel.risk_score)}
                             </p>
 
                             <p><strong>Review state:</strong> {showValue(selectedVessel.review_state)}</p>
-                            <p><strong>Review priority:</strong> {showValue(selectedVessel.candidate_review_priority)}</p>
+                            <p><strong>Review priority:</strong> {showValue(selectedVessel.candidate_review_priority ?? selectedVessel.review_label)}</p>
 
                             <p>
                                 <strong>Review Label:</strong>{' '}
