@@ -1,5 +1,5 @@
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 import demoDetections from './data/demoDetections';
 import MaritimeMap from './components/MaritimeMap';
@@ -99,7 +99,7 @@ const formatTimestamp = (value) => {
 function App() {
 
     // Demo or Live Mode
-    const [dataMode, setDataMode] = useState('DEMO');
+    const [dataMode, setDataMode] = useState('LIVE');
 
     // Live backend detections
     const [liveDetections, setLiveDetections] = useState([]);
@@ -173,6 +173,11 @@ function App() {
             setLoading(false);
         }
     }, []);
+
+    useEffect(() => {
+        const timer = setTimeout(() => void refreshLiveData(), 0);
+        return () => clearTimeout(timer);
+    }, [refreshLiveData]);
 
     // Switch between Demo and Live modes
     const handleModeChange = async (mode) => {
