@@ -64,7 +64,7 @@ SCENES: list[dict[str, Any]] = [
              "confidence": 0.94, "bbox_pixels": [140, 120, 174, 130], "estimated_length_m": 132,
              "polarization": "VH", "coastal_classification": "OPEN_WATER",
              "shoreline_distance_m": 10400, "geolocation_quality": "GOOD"},
-            {"detection_id": "GN-DEMO-005", "latitude": 13.2700, "longitude": 80.7300,
+            {"detection_id": "GN-DEMO-005", "latitude": 13.2700, "longitude": 80.8200,
              "confidence": 0.73, "bbox_pixels": [260, 240, 290, 249], "estimated_length_m": 101,
              "polarization": "VV", "coastal_classification": "OPEN_WATER",
              "shoreline_distance_m": 6900, "geolocation_quality": "MODERATE"},
@@ -178,6 +178,54 @@ def _render_png(path: Path, width: int, height: int, seed: int,
     _write_png(path, width, height, [bytes(row) for row in mutable])
 
 
+
+def _render_scene_preview(path: Path, width: int, height: int, seed: int,
+                          candidates: list[dict[str, Any]]) -> None:
+    """Draw an illustrative scene panel with one marked return per fixture candidate."""
+    rng = random.Random(seed)
+    lats = [float(item["latitude"]) for item in candidates]
+    lons = [float(item["longitude"]) for item in candidates]
+    lat_min, lat_max = min(lats) - 0.05, max(lats) + 0.05
+    lon_min, lon_max = min(lons) - 0.05, max(lons) + 0.05
+    targets = []
+    for item in candidates:
+        x = int(28 + (float(item["longitude"]) - lon_min) / max(1e-9, lon_max - lon_min) * (width - 56))
+        y = int(28 + (lat_max - float(item["latitude"])) / max(1e-9, lat_max - lat_min) * (height - 56))
+        length = max(18, min(38, int(float(item.get("estimated_length_m") or 100) / 4)))
+        targets.append((x, y, length, str(item["detection_id"])))
+
+    rows = []
+    for y in range(height):
+        row = bytearray()
+        for x in range(width):
+            grain = 7 + int(rng.random() * 24) + int(3 * math.sin(y / 8.0))
+            nearest = None
+            for tx, ty, length, _label in targets:
+                if abs(x - tx) <= length / 2 and abs(y - ty) <= 3:
+                    nearest = 178 + int(rng.random() * 65)
+                    break
+            if nearest is None:
+                row.extend((grain // 2, int(grain * 0.78), min(255, grain + 8)))
+            else:
+                row.extend((nearest, min(255, nearest + 2), min(255, nearest + 8)))
+        rows.append(bytearray(row))
+
+    def put(x: int, y: int, colour: tuple[int, int, int]) -> None:
+        if 0 <= x < width and 0 <= y < height:
+            offset = x * 3
+            rows[y][offset:offset + 3] = bytes(colour)
+
+    for tx, ty, length, _label in targets:
+        x0, x1 = max(2, tx - length // 2 - 5), min(width - 3, tx + length // 2 + 5)
+        y0, y1 = max(2, ty - 8), min(height - 3, ty + 8)
+        for x in range(x0, x1 + 1):
+            put(x, y0, (255, 170, 42)); put(x, y1, (255, 170, 42))
+        for y in range(y0, y1 + 1):
+            put(x0, y, (255, 170, 42)); put(x1, y, (255, 170, 42))
+        for delta in range(-5, 6):
+            put(tx + delta, ty, (80, 210, 255)); put(tx, ty + delta, (80, 210, 255))
+    _write_png(path, width, height, [bytes(row) for row in rows])
+
 def generate_assets(output_root: Path = OUTPUT_ROOT) -> dict[str, Any]:
     output_root.mkdir(parents=True, exist_ok=True)
     preview_root = output_root / "previews"
@@ -193,7 +241,7 @@ def generate_assets(output_root: Path = OUTPUT_ROOT) -> dict[str, Any]:
         scene_key = scene["scene_id"]
         preview_path = preview_root / f"{scene_key}.png"
         # The overview is an illustrative scene tile with candidate boxes, not a source raster.
-        _render_png(preview_path, 512, 512, seed=20261124 + scene_index)
+        _render_scene_preview(preview_path, 512, 512, seed=20261124 + scene_index, candidates=scene_detections)
         evidence_files = []
         for candidate_index, candidate in enumerate(scene_detections, start=1):
             evidence_path = evidence_root / f"{candidate['detection_id']}.png"
