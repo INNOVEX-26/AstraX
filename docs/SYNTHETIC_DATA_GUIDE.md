@@ -21,7 +21,7 @@ The script creates its files under backend/data/generated_demo/:
 
 The API stores the ten generated candidate records in the configured database and the PNG evidence under the configured evidence directory. The fixed batch IDs and evidence hash deduplication make retries safe for the same database. Use a fresh database when you need a clean demonstration reset.
 
-The backend defaults to backend/data/demo_ais.csv and backend/data/demo_ais_coverage.json. They contain eight synthetic AIS observations and a declared synthetic fixture envelope. Do not use that envelope as evidence of real AIS radio coverage. The generated records are designed to exercise AIS Matched, Unmatched Candidate, and AIS Data Unavailable. The backend, not the client, computes the match result and review-priority heuristic.
+The provided backend/.env.example selects backend/data/demo_ais.csv and backend/data/demo_ais_coverage.json. Without an environment file, the backend retains its original smaller sample AIS fixture for backward compatibility and tests. They contain eight synthetic AIS observations and a declared synthetic fixture envelope. Do not use that envelope as evidence of real AIS radio coverage. The generated records are designed to exercise AIS Matched, Unmatched Candidate, and AIS Data Unavailable. The backend, not the client, computes the match result and review-priority heuristic.
 
 Before seeding, verify that backend/.env does not override AIS_CSV_PATH or AIS_COVERAGE_PATH with an older dataset path. Restart the backend after changing either variable.
 
