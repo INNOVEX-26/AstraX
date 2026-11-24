@@ -3,7 +3,8 @@ import { useState, useCallback } from 'react';
 
 import demoDetections from './data/demoDetections';
 import MaritimeMap from './components/MaritimeMap';
-import GuidedDemoPanel, { GUIDED_DEMO_STEPS } from './components/GuidedDemoPanel';
+import GuidedDemoPanel from './components/GuidedDemoPanel';
+import GUIDED_DEMO_STEPS from './data/guidedDemoSteps';
 import { downloadCaseBrief } from './utils/caseBrief';
 import {
     checkBackendHealth,
