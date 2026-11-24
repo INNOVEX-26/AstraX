@@ -64,6 +64,23 @@ describe('dashboard data modes', () => {
     expect(screen.getByText(/No live AIS provider is configured/)).toBeInTheDocument()
   })
 
+  it('guides the presenter through candidate review and highlights the case to export', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start guided walkthrough' }))
+
+    expect(screen.getByText('STEP 01 / 05')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+
+    expect(screen.getByText('STEP 04 / 05')).toBeInTheDocument()
+    expect(screen.getAllByText('SYNTH-SHIP-004').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Detection Details' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download Case Brief' })).toBeInTheDocument()
+    expect(screen.getByText('Review-priority factor breakdown')).toBeInTheDocument()
+    expect(screen.getByText(/Synthetic SAR-style illustration/)).toBeInTheDocument()
+  })
+
   it('loads LIVE records from the backend and applies the selected filters there', async () => {
     render(<App />)
     fireEvent.click(screen.getAllByRole('button', { name: 'Live Mode' })[0])
