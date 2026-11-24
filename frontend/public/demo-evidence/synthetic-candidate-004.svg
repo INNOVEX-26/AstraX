@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" role="img" aria-labelledby="title desc">
+  <title id="title">Synthetic SAR-style candidate evidence illustration</title>
+  <desc id="desc">An illustrative grayscale radar texture with one highlighted synthetic candidate and an orange review bounding box. This is not source satellite imagery.</desc>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101a27"/>
+      <stop offset=".55" stop-color="#253346"/>
+      <stop offset="1" stop-color="#0d1622"/>
+    </linearGradient>
+    <pattern id="grain" width="44" height="38" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="8" r="1.5" fill="#b8c4d1" opacity=".48"/>
+      <circle cx="18" cy="4" r="1" fill="#e2e8f0" opacity=".35"/>
+      <circle cx="31" cy="13" r="2" fill="#94a3b8" opacity=".36"/>
+      <circle cx="10" cy="27" r="2" fill="#cbd5e1" opacity=".32"/>
+      <circle cx="37" cy="32" r="1.2" fill="#f8fafc" opacity=".28"/>
+      <path d="M21 21l4 -2 3 3 -4 2z" fill="#cbd5e1" opacity=".2"/>
+    </pattern>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <rect width="900" height="480" fill="url(#sea)"/>
+  <rect width="900" height="480" fill="url(#grain)"/>
+  <g opacity=".18" fill="none" stroke="#d5deea">
+    <path d="M0 116C120 90 230 143 350 116s220-34 340-2 160 10 210-8"/>
+    <path d="M0 360c170-35 270 35 430 2s300-32 470 0"/>
+    <path d="M110 0c22 110 18 220 0 480M760 0c-16 130-12 270 8 480"/>
+  </g>
+  <ellipse cx="555" cy="228" rx="42" ry="20" fill="#f1f5f9" opacity=".22" filter="url(#glow)"/>
+  <path d="M514 226l30-10 61 11-29 12z" fill="#eef4fb" opacity=".92"/>
+  <path d="M538 224l8-7 16 2-9 8z" fill="#fff" opacity=".8"/>
+  <rect x="482" y="178" width="150" height="100" rx="4" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="10 7"/>
+  <path d="M482 166v-18h166" fill="none" stroke="#f59e0b" stroke-width="2"/>
+  <rect x="648" y="130" width="210" height="42" rx="6" fill="#111827" stroke="#f59e0b"/>
+  <text x="665" y="157" fill="#fbbf24" font-family="Arial, sans-serif" font-size="17" font-weight="700">SYNTHETIC CANDIDATE 004</text>
+  <g fill="#e2e8f0" font-family="Arial, sans-serif">
+    <text x="28" y="38" font-size="15" letter-spacing="2">ILLUSTRATIVE SAR-LIKE TEXTURE</text>
+    <text x="28" y="452" font-size="13" opacity=".8">Synthetic teaching asset · not Sentinel-1 source imagery · not a confirmed vessel</text>
+  </g>
+  <g stroke="#e2e8f0" stroke-width="2" opacity=".75">
+    <path d="M765 416h90"/>
+    <path d="M765 410v12M855 410v12"/>
+  </g>
+  <text x="810" y="402" text-anchor="middle" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="12">ILLUSTRATIVE SCALE</text>
+</svg>

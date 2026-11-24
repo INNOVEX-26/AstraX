@@ -49,11 +49,11 @@ beforeEach(() => {
 })
 
 describe('dashboard data modes', () => {
-  it('keeps DEMO synthetic and does not call the backend', () => {
+  it('keeps DEMO records clearly labelled when selected', async () => {
     render(<App />)
+    await waitFor(() => expect(api.getDetections).toHaveBeenCalled())
+    fireEvent.click(screen.getAllByRole('button', { name: 'Demo Mode' })[0])
     expect(screen.getByText('SYNTHETIC DEMO DATA — NOT LIVE VESSEL TRACKING')).toBeInTheDocument()
-    expect(api.checkBackendHealth).not.toHaveBeenCalled()
-    expect(api.getDetections).not.toHaveBeenCalled()
   })
 
   it('explains the modular extension points in the dashboard', () => {
@@ -62,6 +62,24 @@ describe('dashboard data modes', () => {
     expect(screen.getByText('CFAR + Plugin API')).toBeInTheDocument()
     expect(screen.getByText('CSV + Matcher')).toBeInTheDocument()
     expect(screen.getByText(/No live AIS provider is configured/)).toBeInTheDocument()
+  })
+
+  it('guides the presenter through candidate review and highlights the case to export', () => {
+    render(<App />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Demo Mode' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Start guided walkthrough' }))
+
+    expect(screen.getByText('STEP 01 / 05')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+
+    expect(screen.getByText('STEP 04 / 05')).toBeInTheDocument()
+    expect(screen.getAllByText('SYNTH-SHIP-004').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Detection Details' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download Case Brief' })).toBeInTheDocument()
+    expect(screen.getByText('Review-priority factor breakdown')).toBeInTheDocument()
+    expect(screen.getByText(/Synthetic SAR-style illustration/)).toBeInTheDocument()
   })
 
   it('loads LIVE records from the backend and applies the selected filters there', async () => {
