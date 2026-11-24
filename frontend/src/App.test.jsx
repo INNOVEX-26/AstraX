@@ -94,7 +94,7 @@ describe('dashboard data modes', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Demo Mode' })[0])
 
     expect(screen.getByRole('region', { name: 'Synthetic scene context' })).toBeInTheDocument()
-    expect(screen.getByText('DEMO-S2-CHENNAI-002')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'DEMO-S2-CHENNAI-002' })).toBeInTheDocument()
     expect(screen.getAllByText('SYNTH-SHIP-005').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
