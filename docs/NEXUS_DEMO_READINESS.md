@@ -7,7 +7,7 @@ This guide separates capabilities implemented in the repository from claims that
 1. Start the backend with the intended SQLite database and evidence directory, then start the frontend with its API URL.
 2. Open LIVE mode and confirm the backend status panel shows the intended AIS source, provenance, row count, and coverage declaration.
 3. Show the SAR candidate map and table. Explain that detections are candidates, not confirmed vessels.
-4. Filter by VV and VH, then use Scene Provenance to distinguish REAL, SYNTHETIC, and UNKNOWN satellite batches.
+4. Filter by VV and VH, then use Scene Provenance to distinguish REAL, SYNTHETIC, and UNKNOWN satellite batches. Open the Extensions section to explain the five replaceable workstreams and their current implementation status.
 5. Select a candidate and show its evidence, AIS status, match explanation, nearest MMSI/distance/time when available, and review-priority explanation.
 6. Explain how developers can add satellite providers, preprocessors, detectors, AIS providers, and review strategies through the documented interfaces.
 7. Close with the proposed service model: deployment, integration, hosting, custom analytics, training, and support are service opportunities, not current revenue or deployed managed services.
