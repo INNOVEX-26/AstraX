@@ -30,11 +30,11 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the Vite URL printed by the dev server (normally `http://127.0.0.1:5173`). The frontend's API base URL defaults to `http://127.0.0.1:8000`. The backend now defaults to the expanded generated fixture pair `backend/data/demo_ais.csv` and `backend/data/demo_ais_coverage.json`; both are SYNTHETIC and are not live tracking data.
+Open the Vite URL printed by the dev server (normally `http://127.0.0.1:5173`). The frontend's API base URL defaults to `http://127.0.0.1:8000`. The provided `backend/.env.example` selects the expanded generated fixture pair `data/demo_ais.csv` and `data/demo_ais_coverage.json`; both are SYNTHETIC and are not live tracking data. When no environment file is loaded, the backend retains its original minimal sample AIS defaults for test/backward compatibility.
 
 ### Populate the integrated LIVE demo
 
-With the backend running and its environment using the default synthetic AIS fixture paths, open a third terminal:
+With the backend running using the provided `.env` file (which selects the expanded synthetic AIS fixture paths), open a third terminal:
 
 ```powershell
 cd backend
