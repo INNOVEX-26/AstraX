@@ -365,6 +365,17 @@ function App() {
                         Reports
                     </a>
 
+                    <a
+                        href="#extensions"
+                        className={activeSection === 'extensions' ? 'active' : ''}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            handleNavigation('extensions');
+                        }}
+                    >
+                        Extensions
+                    </a>
+
                 </nav>
 
             </aside>
@@ -1107,6 +1118,50 @@ function App() {
                         Review scores are prioritisation aids, not proof of illegal
                         activity. Human review is required.
                     </p>
+
+
+                {/* Open extension architecture */}
+                <section className="table-section" id="extensions">
+                    <h2>Open Extension Architecture</h2>
+                    <p>
+                        GarudaNetra is organised around replaceable interfaces so contributors can extend one workstream
+                        without rewriting the whole platform. Interface availability does not mean an external provider
+                        is already connected.
+                    </p>
+
+                    <div className="stats-container extension-grid">
+                        <div className="stat-card extension-card">
+                            <h3>Satellite Providers</h3>
+                            <h2>Provider Contract</h2>
+                            <p>Standardises source identity, acquisition time, metadata and scene footprint for new satellite inputs.</p>
+                        </div>
+                        <div className="stat-card extension-card">
+                            <h3>Preprocessors</h3>
+                            <h2>Processor Contract</h2>
+                            <p>Defines a common output for georeferenced rasters and processing metadata, including SNAP-based workflows.</p>
+                        </div>
+                        <div className="stat-card extension-card">
+                            <h3>Detection Engines</h3>
+                            <h2>CFAR + Plugin API</h2>
+                            <p>CFAR candidate generation is implemented. Detector plugins use a shared contract; the example peak detector is synthetic only.</p>
+                        </div>
+                        <div className="stat-card extension-card">
+                            <h3>AIS Providers</h3>
+                            <h2>CSV + Matcher</h2>
+                            <p>CSV ingestion, declared-coverage checks and spatiotemporal matching are implemented. No live AIS provider is configured.</p>
+                        </div>
+                        <div className="stat-card extension-card">
+                            <h3>Review Strategies</h3>
+                            <h2>Explainable Heuristic</h2>
+                            <p>The backend owns review-priority scoring and records its factors. Scores are prioritisation aids, not legality predictions.</p>
+                        </div>
+                    </div>
+
+                    <p className="review-note">
+                        The contracts are implemented and documented; external plugins still need to be developed, reviewed,
+                        installed and tested. Python plugins execute with application permissions and are not sandboxed.
+                    </p>
+                </section>
 
                 </section>
 
