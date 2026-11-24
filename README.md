@@ -53,6 +53,8 @@ See [docs/TESTING.md](docs/TESTING.md) for focused and repository-level commands
 
 See [docs/NEXUS_DEMO_READINESS.md](docs/NEXUS_DEMO_READINESS.md) for a capability matrix, seven-minute demo flow, jury Q&A, and pre-demo checklist.
 
+See [docs/PRESENTATION_RUNBOOK.md](docs/PRESENTATION_RUNBOOK.md) for the five-step guided Demo Mode walkthrough, local preflight, safe presentation language, and fallback steps.
+
 ## Architecture and contributions
 
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API_CONTRACT.md](docs/API_CONTRACT.md), and [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md). Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md). No project licence has been selected; see [LICENSE_PROPOSAL.md](LICENSE_PROPOSAL.md).
