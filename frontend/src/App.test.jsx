@@ -56,6 +56,14 @@ describe('dashboard data modes', () => {
     expect(api.getDetections).not.toHaveBeenCalled()
   })
 
+  it('explains the modular extension points in the dashboard', () => {
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Open Extension Architecture' })).toBeInTheDocument()
+    expect(screen.getByText('CFAR + Plugin API')).toBeInTheDocument()
+    expect(screen.getByText('CSV + Matcher')).toBeInTheDocument()
+    expect(screen.getByText(/No live AIS provider is configured/)).toBeInTheDocument()
+  })
+
   it('loads LIVE records from the backend and applies the selected filters there', async () => {
     render(<App />)
     fireEvent.click(screen.getAllByRole('button', { name: 'Live Mode' })[0])
