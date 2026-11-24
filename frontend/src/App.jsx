@@ -212,7 +212,12 @@ function App() {
             setSelectedVessel({
                 ...detection,
                 ...detail,
-                evidence_url: evidenceContentUrl(detail.evidence?.content_url)
+                evidence_url: evidenceContentUrl(detail.evidence?.content_url),
+                evidence_caption: detail.evidence?.data_provenance === 'SYNTHETIC'
+                    ? 'Generated synthetic SAR-style evidence preview; not source Sentinel-1 imagery.'
+                    : detail.evidence?.content_url
+                        ? 'Uploaded evidence preview. Verify source scene and processing provenance separately.'
+                        : 'Evidence image unavailable.'
             });
         } catch (error) {
             setDetailError(error.message || 'Detection details could not be loaded.');
@@ -322,7 +327,7 @@ function App() {
         .filter(value => Number.isFinite(value));
 
     const averageReviewScore = dataMode === 'LIVE'
-        ? liveSummary?.average_candidate_review_priority_score ?? null
+        ? liveSummary?.average_candidate_review_priority_score ?? liveSummary?.average_review_priority_score ?? null
         : reviewScoreValues.length
             ? reviewScoreValues.reduce((sum, value) => sum + value, 0) / reviewScoreValues.length
             : null;
