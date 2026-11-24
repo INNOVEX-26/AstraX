@@ -109,6 +109,7 @@ function App() {
     const [reviewStateFilter, setReviewStateFilter] = useState('ALL');
     const [detectorFilter, setDetectorFilter] = useState('ALL');
     const [sceneFilter, setSceneFilter] = useState('ALL');
+    const [provenanceFilter, setProvenanceFilter] = useState('ALL');
 
     // Selected vessel
     const [selectedVessel, setSelectedVessel] = useState(null);
@@ -281,8 +282,9 @@ function App() {
         const matchesReviewState = reviewStateFilter === 'ALL' || vessel.review_state === reviewStateFilter;
         const matchesDetector = detectorFilter === 'ALL' || vessel.detector === detectorFilter;
         const matchesScene = sceneFilter === 'ALL' || vessel.scene_id === sceneFilter;
+        const matchesProvenance = provenanceFilter === 'ALL' || vessel.scene_data_provenance === provenanceFilter;
 
-        return matchesAIS && matchesScore && matchesPolarization && matchesCoastal && matchesReviewState && matchesDetector && matchesScene;
+        return matchesAIS && matchesScore && matchesPolarization && matchesCoastal && matchesReviewState && matchesDetector && matchesScene && matchesProvenance;
     });
 
     // Valid map detections
@@ -303,6 +305,7 @@ function App() {
         setReviewStateFilter('ALL');
         setDetectorFilter('ALL');
         setSceneFilter('ALL');
+        setProvenanceFilter('ALL');
         if (dataMode === 'LIVE') {
             void refreshLiveData({});
         }
@@ -373,10 +376,10 @@ function App() {
                 <header className="top-header">
 
                     <div>
-                        <h1>Dark-Vessel Detection System</h1>
+                        <h1>GarudaNetra Maritime Intelligence</h1>
 
                         <p>
-                            Satellite-based maritime monitoring dashboard
+                            Open, modular SAR analytics with AIS-aware human review
                         </p>
                     </div>
 
@@ -567,6 +570,16 @@ function App() {
 
                 {/* Filters */}
                 <section className="filters-container">
+
+                    <div className="filter-group">
+                        <label htmlFor="provenance-filter">Scene Provenance</label>
+                        <select id="provenance-filter" value={provenanceFilter} onChange={(e) => setProvenanceFilter(e.target.value)}>
+                            <option value="ALL">All</option>
+                            <option value="REAL">REAL</option>
+                            <option value="SYNTHETIC">SYNTHETIC</option>
+                            <option value="UNKNOWN">UNKNOWN</option>
+                        </select>
+                    </div>
 
                     <div className="filter-group">
                         <label htmlFor="polarization-filter">Polarization</label>
