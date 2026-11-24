@@ -37,6 +37,21 @@ describe('buildCaseBrief', () => {
     expect(brief.candidate.ais.interpretation).not.toMatch(/No corresponding AIS record was found/)
   })
 
+  it('does not mix the candidate-review explanation with the backend risk explanation', () => {
+    const brief = buildCaseBrief({
+      ...candidate,
+      candidate_review_priority_score: 72,
+      candidate_review_reasons: [],
+      candidate_review_breakdown: null,
+      risk_reasons: ['Legacy backend risk explanation'],
+      risk_breakdown: { factors: { ais_mismatch: 35 } },
+    }, 'LIVE')
+
+    expect(brief.candidate.analyst_review.priority_score).toBe(72)
+    expect(brief.candidate.analyst_review.reasons).toEqual([])
+    expect(brief.candidate.analyst_review.breakdown).toBeNull()
+  })
+
   it('rejects an empty or unidentified candidate', () => {
     expect(() => buildCaseBrief(null)).toThrow(/selected detection is required/)
     expect(() => buildCaseBrief({})).toThrow(/selected detection is required/)
