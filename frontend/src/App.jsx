@@ -19,6 +19,7 @@ import {
 } from './services/api';
 import './App.css';
 import './orbital-theme.css';
+import './space-ocean-theme.css';
 
 // Validate coordinates
 const isValidCoordinate = (latitude, longitude) => {
