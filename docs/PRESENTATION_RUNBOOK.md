@@ -7,12 +7,17 @@ This runbook is for a local, presentation-focused demonstration. It distinguishe
 1. Start the local backend and frontend using the repository's [README startup instructions](../README.md#start-the-application-locally).
 2. Confirm that the frontend opens and the dashboard renders.
 3. Decide which mode you will demonstrate:
-   - **Demo Mode** is deterministic and does not call the backend. All four records are synthetic teaching fixtures.
+   - **Demo Mode** is deterministic and does not call the backend. All five records are synthetic teaching fixtures.
    - **Live Mode** loads records from the configured local backend. Check the backend status, record count, scene provenance and AIS source before presenting.
-4. Confirm that the local backend database and evidence directory contain the intended demonstration data.
+4. Confirm that the backend database and evidence directory contain the intended generated demonstration data. The default AIS source should be `GENERATED SYNTHETIC DEMO AIS` with eight rows loaded.
 5. Test the map with the venue's network. If external OpenStreetMap tiles cannot load, the application keeps candidate markers visible over an offline coordinate grid. That grid is not a geographic basemap.
 6. Select one record and test **Download Case Brief**. The action downloads a JSON file to the browser's normal download location.
 7. In Demo Mode, inspect both synthetic scene-context cards. Test **Download CSV** and **Download GeoJSON** after applying a filter; both exports use the current filtered candidate set.
+8. For a populated LIVE walkthrough, run `python scripts/seed_synthetic_demo.py --base-url http://127.0.0.1:8000` from the `backend/` directory after starting the API. Refresh LIVE mode and verify the `SYNTHETIC` provenance before demonstrating.
+
+## Populated LIVE demonstration data
+
+The repeatable seeder creates three scene batches with ten candidate records, ten generated PNG evidence previews, and uses the existing evidence and bulk-ingestion endpoints. The checked-in AIS fixture contains eight synthetic AIS observations and a matching declared data envelope. Expected examples include AIS Matched, Unmatched Candidate, and AIS Data Unavailable. These are controlled test cases, not observations of real traffic. The fixed batch IDs make the seed operation retry-safe for the same database; use a fresh database to reset the demonstration.
 
 ## Five-step guided walkthrough
 
@@ -49,9 +54,9 @@ In Demo Mode, the exports identify the mode as DEMO and preserve the SYNTHETIC s
 
 ## Important limitations to disclose
 
-- The four Demo Mode records, AIS examples and evidence illustration are synthetic.
+- The five Demo Mode records, ten generated LIVE records, generated scene previews, uploaded evidence PNGs, AIS rows and coverage metadata are synthetic.
 - The UI does not claim that a SAR return is a confirmed ship.
-- The repository currently has no configured live AIS provider.
+- The repository currently has no configured live AIS provider. The LIVE seeder uses a synthetic AIS CSV and explicitly synthetic coverage metadata.
 - An unmatched result is not proof of illegal activity, and AIS coverage metadata does not guarantee radio reception.
 - The case brief export packages the selected record and its explanation; it is not an official incident finding.
 - The local development API is unauthenticated. Do not expose it to an untrusted network.

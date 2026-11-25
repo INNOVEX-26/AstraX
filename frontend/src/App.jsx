@@ -18,6 +18,8 @@ import {
     getSummary
 } from './services/api';
 import './App.css';
+import './orbital-theme.css';
+import './space-ocean-theme.css';
 
 // Validate coordinates
 const isValidCoordinate = (latitude, longitude) => {
@@ -212,7 +214,12 @@ function App() {
             setSelectedVessel({
                 ...detection,
                 ...detail,
-                evidence_url: evidenceContentUrl(detail.evidence?.content_url)
+                evidence_url: evidenceContentUrl(detail.evidence?.content_url),
+                evidence_caption: detail.evidence?.data_provenance === 'SYNTHETIC'
+                    ? 'Generated synthetic SAR-style evidence preview; not source Sentinel-1 imagery.'
+                    : detail.evidence?.content_url
+                        ? 'Uploaded evidence preview. Verify source scene and processing provenance separately.'
+                        : 'Evidence image unavailable.'
             });
         } catch (error) {
             setDetailError(error.message || 'Detection details could not be loaded.');
@@ -322,7 +329,7 @@ function App() {
         .filter(value => Number.isFinite(value));
 
     const averageReviewScore = dataMode === 'LIVE'
-        ? liveSummary?.average_candidate_review_priority_score ?? null
+        ? liveSummary?.average_candidate_review_priority_score ?? liveSummary?.average_review_priority_score ?? null
         : reviewScoreValues.length
             ? reviewScoreValues.reduce((sum, value) => sum + value, 0) / reviewScoreValues.length
             : null;
@@ -396,7 +403,7 @@ function App() {
             {/* Sidebar */}
             <aside className="sidebar">
 
-                <h2>GARUDA NETRA</h2>
+                <h2 className="brand-mark"><img className="brand-symbol" src="/astrax-mark.svg" alt="" /><span className="brand-copy"><span className="brand-primary">ASTRAX</span><span className="brand-secondary">GARUDANETRA // SAR INTELLIGENCE</span></span></h2>
 
                 <nav>
 
@@ -466,7 +473,7 @@ function App() {
                 <header className="top-header">
 
                     <div>
-                        <h1>GarudaNetra Maritime Intelligence</h1>
+                        <h1>Orbital Maritime Intelligence</h1>
 
                         <p>
                             Open, modular SAR analytics with AIS-aware human review

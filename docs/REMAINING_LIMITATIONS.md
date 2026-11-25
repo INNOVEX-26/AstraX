@@ -6,12 +6,12 @@
 - A reproducible real 50 × 50 km ROI from an authenticated SAFE product, with source-footprint containment independently checked, remains unverified. The existing local derivative is approximately 50.01 km per side by its 5001-pixel dimensions and declared 10 m spacing. The synthetic suite validates ROI planning and graph construction, not real-scene geolocation or vessel accuracy.
 - Automatic local UTM selection is implemented from SAFE manifest/geolocation metadata for ordinary UTM latitudes. Polar scenes outside UTM bounds require an explicitly selected appropriate projected CRS.
 - Candidate B's scene-specific preflight script still points at one named local SAFE path and fixed ROI center; it is a reproducibility aid for that candidate, not a general job runner. Its execution remains blocked without the source product and SNAP installation.
-- CFAR produces candidates, not vessel classifications. No labelled reference set is available for precision, recall, false-alarm, or real-scene performance reporting. YOLO has no verified SAR checkpoint, training provenance, or licence approval.
+- CFAR produces candidates, not vessel classifications. No independently sourced labelled reference set is available for precision, recall, false-alarm, or real-scene performance reporting. The generated synthetic SAR-style pack supports raster/annotation and CFAR smoke tests only; its geometric target labels are not expert annotations. YOLO has no verified SAR checkpoint, training provenance, or licence approval. The generated pack must not be represented as LS-SSDD or Sentinel-1.
 - VV/VH matching is a conservative association by geographic footprint overlap or center distance (100 m default). It preserves source measurements and does not prove independent support. No labelled fusion benchmark exists.
 
 ## AIS and review
 
-- The repository contains sample AIS CSV/coverage metadata only; those rows are synthetic. No live AIS provider or radio receiver is configured.
+- The repository contains generated demo AIS CSV/coverage metadata and the original sample fixtures; all checked-in AIS rows are synthetic. No live AIS provider or radio receiver is configured. The LIVE demo seeder adds ten synthetic candidates over three scene batches with uploaded illustrative evidence; it is a repeatable integration fixture, not operational traffic data.
 - Declared coverage is metadata about available records, not guaranteed radio reception. AIS interpolation is restricted to same-MMSI bracketed observations with speed consistency and reports an endpoint half-span metric, not a confidence bound.
 - Review priority is a transparent 0–100 heuristic. AIS-unmatched candidates are not illegal-vessel findings. Threshold weights are project assumptions and are not calibrated to an operational human-review outcome dataset.
 

@@ -7,7 +7,10 @@
     "status": "not_downloaded",
     "product_id": null,
     "product_type": "IW_GRDH_1S",
-    "polarization": ["VV", "VH"],
+    "polarization": [
+      "VV",
+      "VH"
+    ],
     "acquisition_time_utc": null,
     "orbit_direction": null,
     "area_of_interest": null,
@@ -28,5 +31,12 @@
     "source_url": null,
     "sha256": null,
     "license": null
+  },
+  "synthetic_demo_pack": {
+    "status": "generator_available",
+    "generator": "scripts/create_synthetic_training_pack.py",
+    "default_output_path": "data/synthetic_demo_pack/",
+    "provenance": "SYNTHETIC",
+    "purpose": "software smoke tests, interface validation, raster testing, and CFAR parameter exploration only"
   }
 }
